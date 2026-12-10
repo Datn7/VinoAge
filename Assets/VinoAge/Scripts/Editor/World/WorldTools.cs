@@ -361,7 +361,7 @@ namespace VinoAge.EditorTools
             sky.SetFloat("_SunSize", 0.035f);
             sky.SetFloat("_AtmosphereThickness", 1.15f);
             sky.SetColor("_SkyTint", new Color(0.55f, 0.58f, 0.68f));
-            sky.SetColor("_GroundColor", new Color(0.42f, 0.4f, 0.38f));
+            sky.SetColor("_GroundColor", new Color(0.6f, 0.64f, 0.7f)); // below the horizon = haze, no dark band past the far clip
             sky.SetFloat("_Exposure", 1.25f);
             sky = LoginSceneBuilder.SaveMat(sky, "M_SkyDay");
             RenderSettings.skybox = sky;

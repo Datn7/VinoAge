@@ -62,7 +62,8 @@ namespace VinoAge.World
     /// </summary>
     public sealed class EndlessGenerator
     {
-        readonly Noise2D shape, warpA, warpB, ridge, hills, wet, river, regionNoise;
+        readonly Noise2D shape, warpA, warpB, ridge, hills, wet, river, regionNoise, peaks, massif;
+        readonly float rangeLo, rangeHi, massifVariation, peakCoverage, peakSpacing, peakScale, peakStrength;
         readonly int seed;
         readonly float warpStrength, continentScale, mountainScale, mountainStrength, hillScale, hillStrength,
             detailStrength, regionScale, waterLevel, moistureScale, highlandLine, riverScale, riverWidth, riverStrength;
@@ -96,6 +97,16 @@ namespace VinoAge.World
             wet = new Noise2D(seed + 505);
             river = new Noise2D(seed + 606);
             regionNoise = new Noise2D(seed + 707);
+            peaks = new Noise2D(seed + 808);
+            massif = new Noise2D(seed + 909);
+            // coverage 0.5 ≈ the original thresholds (0.46..0.70)
+            rangeLo = Mathf.Lerp(0.62f, 0.3f, s.mountainCoverage);
+            rangeHi = rangeLo + 0.22f;
+            massifVariation = s.massifVariation;
+            peakCoverage = s.peakCoverage;
+            peakSpacing = Mathf.Max(100f, s.peakSpacing);
+            peakScale = Mathf.Max(20f, s.peakScale);
+            peakStrength = s.peakStrength;
 
             warpStrength = s.warpStrength;
             continentScale = Mathf.Max(1f, s.continentScale);
@@ -177,17 +188,41 @@ namespace VinoAge.World
             // a large-scale structure instead of uniform noise.
             float region = regionNoise.Fbm(wx / regionScale, wz / regionScale, 3) * 0.5f + 0.5f;
             float continent = shape.Fbm(wx / continentScale, wz / continentScale, 4) * 0.5f + 0.5f;
-            mountainMask = Smooth(0.46f, 0.7f, region * 0.75f + continent * 0.25f);
+            float rangeMask = Smooth(rangeLo, rangeHi, region * 0.75f + continent * 0.25f);
             float mountains = 0f;
-            if (mountainMask > 0.001f)
+            if (rangeMask > 0.001f)
             {
                 // Ridges blended with smooth noise: there is no erosion pass in endless mode,
                 // so pure ridged noise would leave knife-edge crests and wall-like faces.
                 float mx = wx / mountainScale, mz = wz / mountainScale;
                 float sharp = ridge.Ridged(mx, mz, 4);
                 float soft = ridge.Fbm(mx * 0.7f + 31.7f, mz * 0.7f - 12.3f, 3) * 0.5f + 0.5f;
-                mountains = Mathf.Lerp(soft, sharp, 0.55f) * mountainMask;
+                // massifs: over a few km some ranges tower, others stay low and rolling
+                float big = massif.Fbm(wx / (regionScale * 0.45f), wz / (regionScale * 0.45f), 2) * 0.5f + 0.5f;
+                float height = Mathf.Lerp(1f, 0.45f + 1.25f * Smooth(0.2f, 0.8f, big), massifVariation);
+                // the core of a range climbs higher than its foothills
+                float core = 0.55f + 0.45f * Smooth(0.3f, 1f, rangeMask);
+                mountains = Mathf.Lerp(soft, sharp, 0.55f) * rangeMask * height * core;
             }
+
+            // Standalone mountains outside the ranges: buttes, lone peaks and small clusters,
+            // from knolls to proper mountains depending on how strongly the field peaks.
+            float peakMask = 0f;
+            if (peakCoverage > 0f && peakStrength > 0f)
+            {
+                float field = peaks.Fbm(wx / peakSpacing, wz / peakSpacing, 2) * 0.5f + 0.5f;
+                float t0 = 1f - peakCoverage * 0.6f; // more coverage → lower threshold
+                peakMask = Smooth(t0, t0 + 0.18f, field) * (1f - rangeMask);
+                if (peakMask > 0.001f)
+                {
+                    float px2 = wx / peakScale, pz2 = wz / peakScale;
+                    float sharp = peaks.Ridged(px2 + 17.3f, pz2 - 9.1f, 3);
+                    float soft = peaks.Fbm(px2 * 0.6f - 4.2f, pz2 * 0.6f + 8.8f, 2) * 0.5f + 0.5f;
+                    float size = Smooth(t0, 1f, field); // how far the field peaks = how big the mountain
+                    mountains += Mathf.Lerp(soft, sharp, 0.5f) * peakMask * peakStrength * (0.35f + 0.9f * size);
+                }
+            }
+            mountainMask = Mathf.Max(rangeMask, peakMask);
             float hill = hills.Fbm(wx / hillScale, wz / hillScale, 3) * (0.5f + mountainMask);
             float detail = hills.Fbm(px / 18f, pz / 18f, 2);
             return region * 0.5f + continent * 0.22f + mountains * mountainStrength + hill * hillStrength + detail * detailStrength;

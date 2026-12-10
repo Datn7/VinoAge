@@ -84,6 +84,9 @@ namespace VinoAge.World
             RenderSettings.fogColor = Color.Lerp(fog, sunsetFog, golden * 0.7f);
             if (skyInstance != null && skyInstance.HasProperty("_Exposure"))
                 skyInstance.SetFloat("_Exposure", Mathf.Lerp(0.12f, 1.25f, day));
+            // the sky below the horizon shows past the far clip (e.g. from a mountain top): keep it the haze colour
+            if (skyInstance != null && skyInstance.HasProperty("_GroundColor"))
+                skyInstance.SetColor("_GroundColor", RenderSettings.fogColor * 0.9f);
         }
     }
 }

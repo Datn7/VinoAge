@@ -151,12 +151,24 @@ namespace VinoAge.World
         public int chunkResolution = 32;
 
         [Header("Shape")]
-        public float heightScale = 140f;
+        [Tooltip("Height (m) of the tallest peaks.")]
+        public float heightScale = 340f;
         public float continentScale = 700f;
         public float mountainScale = 260f;
-        [Range(0, 1.5f)] public float mountainStrength = 0.55f;
+        [Range(0, 1.5f)] public float mountainStrength = 0.85f;
+        [Tooltip("Endless: how much of the world belongs to big mountain ranges.")]
+        [Range(0, 1)] public float mountainCoverage = 0.62f;
+        [Tooltip("Endless: some ranges rise into towering massifs, others stay modest.")]
+        [Range(0, 1)] public float massifVariation = 0.6f;
+        [Tooltip("Endless: share of the lowlands where standalone mountains (small to large) rise.")]
+        [Range(0, 1)] public float peakCoverage = 0.35f;
+        [Tooltip("Endless: spacing (m) of the field that places standalone mountains.")]
+        public float peakSpacing = 1100f;
+        [Tooltip("Endless: footprint (m) of standalone mountain shapes.")]
+        public float peakScale = 190f;
+        [Range(0, 1.5f)] public float peakStrength = 0.5f;
         public float hillScale = 90f;
-        [Range(0, 0.5f)] public float hillStrength = 0.08f;
+        [Range(0, 0.5f)] public float hillStrength = 0.12f;
         [Range(0, 0.05f)] public float detailStrength = 0.008f;
         [Tooltip("Domain warp in meters: bends features so they look less like noise.")]
         public float warpStrength = 60f;
@@ -190,7 +202,7 @@ namespace VinoAge.World
         public Color highland = new Color(0.45f, 0.42f, 0.40f);
         public Color cliff = new Color(0.36f, 0.33f, 0.32f);
         public Color snow = new Color(0.92f, 0.93f, 0.96f);
-        [Range(0, 1)] public float snowLine = 0.78f;
+        [Range(0, 1)] public float snowLine = 0.7f;
         [Range(0, 1)] public float highlandLine = 0.5f;
         [Range(10, 70)] public float cliffSlope = 38f;
         [Range(0, 0.3f)] public float colorNoise = 0.08f;

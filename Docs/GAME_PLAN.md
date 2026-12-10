@@ -98,6 +98,12 @@ There are two world modes. Pick one in the Terrain Generator window:
   - Use a ray or poke to pick a button. **Farewell** closes the menu until you step away.
   - The teleport fades to black, loads the ground at the destination, and leaves you facing that place's gatekeeper.
 
+### Mountains
+- The tallest peaks reach about 340 m (`heightScale`).
+- **Big ranges:** `mountainCoverage` controls how much of the world they cover. `massifVariation` decides whether a range is a towering, snow-capped massif or low and rolling. The core of a range always climbs higher than its foothills.
+- **Standalone mountains:** knolls, buttes and lone peaks rise from the lowlands. `peakCoverage` sets how many, `peakSpacing` how far apart, `peakScale` their footprint and `peakStrength` their height.
+- Rivers fade out where any mountain rises. Settlements avoid rough ground.
+
 ### Hunting grounds
 - **Placement:**
   - Hunting grounds are generated between settlements and never overlap villages or vineyards. They are 35–60 m across and stay on dry land.

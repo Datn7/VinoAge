@@ -108,12 +108,18 @@ MonoBehaviour:
   chunksZ: 16
   chunkSize: 64
   chunkResolution: 32
-  heightScale: 140
+  heightScale: 340
   continentScale: 700
   mountainScale: 260
-  mountainStrength: 0.55
+  mountainStrength: 0.85
+  mountainCoverage: 0.62
+  massifVariation: 0.6
+  peakCoverage: 0.35
+  peakSpacing: 1100
+  peakScale: 190
+  peakStrength: 0.5
   hillScale: 90
-  hillStrength: 0.08
+  hillStrength: 0.12
   detailStrength: 0.008
   warpStrength: 60
   borderMountains: 0.7
@@ -190,7 +196,7 @@ MonoBehaviour:
   highland: {r: 0.45, g: 0.42, b: 0.4, a: 1}
   cliff: {r: 0.36, g: 0.33, b: 0.32, a: 1}
   snow: {r: 0.92, g: 0.93, b: 0.96, a: 1}
-  snowLine: 0.78
+  snowLine: 0.7
   highlandLine: 0.5
   cliffSlope: 38
   colorNoise: 0.08
@@ -313,7 +319,7 @@ MonoBehaviour:
   maxMeshUploadsPerFrame: 3
   maxConcurrentLoads: 4
   terrainCastsShadows: 0
-  horizonDistance: 3000
+  horizonDistance: 4500
   horizonResolution: 96
   terrainMaterial: {fileID: 2100000, guid: d8ad5ae31c6274b42856eb742a494c2f, type: 2}
   vegetationMaterial: {fileID: 2100000, guid: 9a7042e4822ea7045a5bd4fa3637b5b6, type: 2}
