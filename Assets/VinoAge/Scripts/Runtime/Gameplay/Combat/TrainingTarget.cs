@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using TMPro;
@@ -22,6 +23,12 @@ namespace VinoAge.Gameplay
         [Tooltip("Height of the name/HP label above the root.")]
         public float labelHeight = 2.2f;
         public Color hitColor = new Color(1f, 0.85f, 0.5f);
+
+        /// <summary>Hit for this much (after rounding).</summary>
+        public event Action<float> Damaged;
+        public event Action Died;
+        /// <summary>Raised right before the target reappears (move it home here).</summary>
+        public event Action Respawning;
 
         public bool IsAlive => !dead;
         public float MaxHp { get; private set; }
@@ -69,12 +76,38 @@ namespace VinoAge.Gameplay
             if (punch != null) StopCoroutine(punch);
             punch = StartCoroutine(Punch());
 
+            Damaged?.Invoke(amount);
             if (Hp <= 0) Die();
+        }
+
+        /// <summary>Set up a spawned monster (call right after AddComponent).</summary>
+        public void Configure(string name, int lvl, float hpMult, float xpMult, float labelAt, Color hit, bool hostile)
+        {
+            displayName = name;
+            level = Mathf.Clamp(lvl, LevelTable.MinLevel, LevelTable.MaxLevel);
+            hpMultiplier = hpMult;
+            xpMultiplier = xpMult;
+            labelHeight = labelAt;
+            hitColor = hit;
+            MaxHp = LevelTable.MonsterHp(level) * hpMultiplier;
+            Hp = MaxHp;
+            if (label != null) Destroy(label.gameObject);
+            BuildLabel();
+            // aggressive monsters wear a red name, like in classic MMOs
+            if (hostile) nameText.text = $"<color=#F5CC7A>Lv {level}</color>  <color=#FF7A6A>{displayName}</color>";
+        }
+
+        public void HealFull()
+        {
+            if (dead) return;
+            Hp = MaxHp;
+            UpdateBar();
         }
 
         void Die()
         {
             dead = true;
+            Died?.Invoke();
             var progress = PlayerProgress.Instance;
             if (progress != null)
             {
@@ -96,6 +129,7 @@ namespace VinoAge.Gameplay
         IEnumerator Respawn()
         {
             yield return new WaitForSeconds(respawnSeconds);
+            Respawning?.Invoke();
             Hp = MaxHp;
             UpdateBar();
             dead = false;
@@ -116,7 +150,7 @@ namespace VinoAge.Gameplay
             {
                 float k = 1f - t / 0.18f;
                 visual.localScale = Vector3.Scale(visualBaseScale, new Vector3(1 + 0.08f * k, 1 - 0.06f * k, 1 + 0.08f * k));
-                visual.localPosition = basePos + Random.insideUnitSphere * 0.03f * k;
+                visual.localPosition = basePos + UnityEngine.Random.insideUnitSphere * 0.03f * k;
                 yield return null;
             }
             visual.localScale = visualBaseScale;

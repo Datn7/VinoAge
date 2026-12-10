@@ -17,7 +17,7 @@ namespace VinoAge.EditorTools
     public static class TrainingGroundsBuilder
     {
         public const string TrainingScenePath = Root + "/Scenes/TrainingGrounds.unity";
-        const string MonsterDir = PrefabDir + "/Monsters";
+        internal const string MonsterDir = PrefabDir + "/Monsters";
         const string GearDir = PrefabDir + "/Gear";
 
         class GMats
@@ -367,6 +367,34 @@ namespace VinoAge.EditorTools
                 AddTrail(r.gameObject, fx, new Color(1f, 0.45f, 0.2f), 0.9f, 0.4f);
             });
 
+            CreatePlayerObjects(sword, staff, focus, bow, arrow, bolt, meteor, fx, m.fxRing);
+        }
+
+        /// <summary>
+        /// Player systems for another scene (the open world): reuses the saved gear prefabs and FX
+        /// materials, and only builds them (with the training materials) if they do not exist yet.
+        /// </summary>
+        internal static void EnsurePlayerSystems()
+        {
+            GameObject G(string n) => AssetDatabase.LoadAssetAtPath<GameObject>($"{GearDir}/{n}.prefab");
+            var fx = AssetDatabase.LoadAssetAtPath<Material>($"{MatDir}/M_FireParticle.mat");
+            var ring = AssetDatabase.LoadAssetAtPath<Material>($"{MatDir}/M_FxRing.mat");
+            GameObject sword = G("Sword"), staff = G("Staff"), focus = G("FocusOrb"), bow = G("Bow"),
+                arrow = G("Arrow"), bolt = G("WineBolt"), meteor = G("Meteor");
+            if (sword == null || staff == null || focus == null || bow == null || arrow == null || bolt == null ||
+                meteor == null || fx == null || ring == null)
+            {
+                System.IO.Directory.CreateDirectory(GearDir);
+                AssetDatabase.Refresh();
+                BuildPlayerSystems(CreateGameplayMaterials());
+                return;
+            }
+            CreatePlayerObjects(sword, staff, focus, bow, arrow, bolt, meteor, fx, ring);
+        }
+
+        static void CreatePlayerObjects(GameObject sword, GameObject staff, GameObject focus, GameObject bow,
+            GameObject arrow, GameObject bolt, GameObject meteor, Material fx, Material ring)
+        {
             var go = new GameObject("Player Systems");
             go.AddComponent<PlayerProgress>();
             var rig = go.AddComponent<PlayerRig>();
@@ -384,7 +412,7 @@ namespace VinoAge.EditorTools
 
             var fxGo = new GameObject("Combat FX").AddComponent<CombatFx>();
             fxGo.particleMaterial = fx;
-            fxGo.ringMaterial = m.fxRing;
+            fxGo.ringMaterial = ring;
         }
 
         // ------------------------------------------------------------------ board

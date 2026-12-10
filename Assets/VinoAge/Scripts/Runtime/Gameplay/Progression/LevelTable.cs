@@ -30,6 +30,14 @@ namespace VinoAge.Gameplay
 
         public static float MonsterHp(int monsterLevel) => 30f + 12f * Mathf.Pow(monsterLevel, 1.35f);
 
+        /// <summary>One monster hit on the player; monsters above the player's level hit harder.</summary>
+        public static float MonsterDamage(int monsterLevel, int playerLevel)
+        {
+            // tuned so an even-level fight lasts ~25-30 s of monster swings against a full HP bar
+            float dmg = 3f + 1.2f * Mathf.Pow(monsterLevel, 1.1f);
+            return dmg * Mathf.Clamp(1f + 0.06f * (monsterLevel - playerLevel), 0.5f, 3f);
+        }
+
         public static float PlayerBaseDamage(int level) => 10f + 4f * (level - 1);
         public static float PlayerMaxHp(int level) => 100f + 28f * (level - 1);
         public static float PlayerMaxMp(int level) => 50f + 9f * (level - 1);

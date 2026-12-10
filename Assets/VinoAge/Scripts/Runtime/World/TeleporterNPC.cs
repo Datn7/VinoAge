@@ -79,9 +79,13 @@ namespace VinoAge.World
 
         void OpenMenu(Camera cam)
         {
+            var here = new Vector2(transform.position.x, transform.position.z);
             var destinations = populator.Destinations(Home);
-            const float rowH = 84f, top = 200f;
-            var size = new Vector2(780, top + destinations.Count * rowH + 120);
+            var hunts = populator.HuntingDestinations(here);
+            const float rowH = 74f, top = 190f, headerH = 64f;
+            int rows = destinations.Count + hunts.Count;
+            float height = top + rows * rowH + (hunts.Count > 0 ? headerH : 0) + 120;
+            var size = new Vector2(780, height);
 
             var go = new GameObject($"{Home.keeperName} Travel Menu", typeof(RectTransform));
             go.layer = 5;
@@ -93,7 +97,7 @@ namespace VinoAge.World
             go.AddComponent<TrackedDeviceGraphicRaycaster>(); // XR rays / poke
             var rt = (RectTransform)go.transform;
             rt.sizeDelta = size;
-            rt.localScale = Vector3.one * 0.0011f;
+            rt.localScale = Vector3.one * 0.001f;
 
             // beside the gatekeeper, at chest height, facing the player
             var head = cam.transform.position;
@@ -101,7 +105,7 @@ namespace VinoAge.World
             toPlayer.y = 0;
             toPlayer.Normalize();
             var side = Vector3.Cross(Vector3.up, toPlayer);
-            var pos = transform.position + toPlayer * 1.2f + side * 0.5f + Vector3.up * 1.3f;
+            var pos = transform.position + toPlayer * 1.2f + side * 0.5f + Vector3.up * 1.35f;
             rt.SetPositionAndRotation(pos, Quaternion.LookRotation(pos - head));
 
             var bg = go.AddComponent<Image>();
@@ -114,20 +118,36 @@ namespace VinoAge.World
             UIFactory.Text("Subtitle", rt, new Vector2(0, 100), new Vector2(700, 40),
                 $"{Home.displayName} · <i>Where shall I send you, traveller?</i>", 26, UITheme.Text);
 
-            var here = new Vector2(transform.position.x, transform.position.z);
-            for (int i = 0; i < destinations.Count; i++)
+            float y = top;
+            foreach (var dest in destinations)
             {
-                var dest = destinations[i];
                 float km = (dest.center - here).magnitude / 1000f;
                 string label = $"{dest.displayName}  <size=65%><color=#B8946A>{EndlessGenerator.KindLabel(dest.kind)} · {km:0.0} km</color></size>";
-                var btn = UIFactory.Button("Go " + dest.displayName, rt, new Vector2(0, top + i * rowH), new Vector2(680, 72),
-                    populator.buttonSprite, label, 30);
+                var btn = UIFactory.Button("Go " + dest.displayName, rt, new Vector2(0, y), new Vector2(680, 64),
+                    populator.buttonSprite, label, 28);
                 btn.onClick.AddListener(() => populator.TeleportTo(dest));
+                y += rowH;
             }
-            if (destinations.Count == 0)
-                UIFactory.Text("None", rt, new Vector2(0, top), new Vector2(680, 60), "No destinations within reach.", 28, UITheme.Text);
+            if (destinations.Count == 0 && hunts.Count == 0)
+                UIFactory.Text("None", rt, new Vector2(0, y), new Vector2(680, 60), "No destinations within reach.", 28, UITheme.Text);
 
-            var close = UIFactory.Button("Farewell", rt, new Vector2(0, top + destinations.Count * rowH + 24), new Vector2(300, 60),
+            if (hunts.Count > 0)
+            {
+                UIFactory.Text("Hunting Header", rt, new Vector2(0, y + 8), new Vector2(680, 44),
+                    "<color=#FF8A70>— Hunting grounds —</color>", 30, UITheme.Gold, TextAlignmentOptions.Center, FontStyles.Bold);
+                y += headerH;
+                foreach (var g in hunts)
+                {
+                    float km = (g.center - here).magnitude / 1000f;
+                    string label = $"{g.name}  <size=65%><color=#FF9A80>{g.LevelLabel}</color><color=#B8946A> · {km:0.0} km</color></size>";
+                    var btn = UIFactory.Button("Hunt " + g.name, rt, new Vector2(0, y), new Vector2(680, 64),
+                        populator.buttonSprite, label, 28);
+                    btn.onClick.AddListener(() => populator.TeleportTo(g, here));
+                    y += rowH;
+                }
+            }
+
+            var close = UIFactory.Button("Farewell", rt, new Vector2(0, y + 24), new Vector2(300, 60),
                 populator.closeButtonSprite != null ? populator.closeButtonSprite : populator.buttonSprite, "Farewell", 28);
             close.onClick.AddListener(() => { dismissed = true; CloseMenu(); });
         }

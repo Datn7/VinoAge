@@ -33,6 +33,16 @@ namespace VinoAge.Gameplay
         public event Action<int> LeveledUp;
         public event Action<ProfessionId> ProfessionChanged;
         public event Action<long> XpGained;
+        /// <summary>Damage taken (amount, attacker name).</summary>
+        public event Action<float, string> Damaged;
+        public event Action Died;
+
+        public bool IsDead { get; private set; }
+        public float LastDamageTime { get; private set; } = -100f;
+        [Tooltip("Seconds without taking damage before HP regenerates.")]
+        public float hpRegenDelay = 6f;
+        [Tooltip("Fraction of max HP regenerated per second out of combat.")]
+        public float hpRegenRate = 0.04f;
 
         string SaveKey => "vinoage.progress." + (GameSession.IsLoggedIn ? GameSession.Username.ToLowerInvariant() : "local");
 
@@ -54,11 +64,43 @@ namespace VinoAge.Gameplay
 
         void Update()
         {
+            if (IsDead) return;
+            bool changed = false;
             if (Mp < MaxMp)
             {
                 Mp = Mathf.Min(MaxMp, Mp + mpRegenPerSecond * (1f + Level * 0.05f) * Time.deltaTime);
-                Changed?.Invoke();
+                changed = true;
             }
+            if (Hp < MaxHp && Time.time - LastDamageTime > hpRegenDelay)
+            {
+                Hp = Mathf.Min(MaxHp, Hp + MaxHp * hpRegenRate * Time.deltaTime);
+                changed = true;
+            }
+            if (changed) Changed?.Invoke();
+        }
+
+        public bool InCombat => Time.time - LastDamageTime < hpRegenDelay;
+
+        public void TakeDamage(float amount, string attacker = null)
+        {
+            if (IsDead || amount <= 0) return;
+            amount = Mathf.Round(amount);
+            Hp = Mathf.Max(0, Hp - amount);
+            LastDamageTime = Time.time;
+            Damaged?.Invoke(amount, attacker);
+            Changed?.Invoke();
+            if (Hp > 0) return;
+            IsDead = true;
+            Died?.Invoke();
+        }
+
+        /// <summary>Back on your feet with full HP/MP (after dying, at a settlement).</summary>
+        public void Revive()
+        {
+            IsDead = false;
+            Hp = MaxHp;
+            Mp = MaxMp;
+            Changed?.Invoke();
         }
 
         public void AddXp(long baseAmount)

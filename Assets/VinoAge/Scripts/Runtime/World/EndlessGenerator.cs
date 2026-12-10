@@ -24,6 +24,23 @@ namespace VinoAge.World
 
     public enum RegionKind { Lowland, Forest, Mountains, Lake }
 
+    /// <summary>
+    /// A monster area in the wild, away from settlements. Level rises with distance from the
+    /// starting town, so travelling further out means tougher hunts.
+    /// </summary>
+    public sealed class HuntingGround
+    {
+        public string name;          // e.g. "Gnarlroot Hollow"
+        public Vector2 center;
+        public float radius;
+        public int minLevel, maxLevel;
+        public RegionKind terrain;
+        public int hash;
+
+        public string LevelLabel => minLevel == maxLevel ? $"Lv {minLevel}" : $"Lv {minLevel}–{maxLevel}";
+        public override string ToString() => name;
+    }
+
     /// <summary>A large named area (several km), e.g. "Thornspine Range".</summary>
     public struct Region
     {
@@ -57,7 +74,11 @@ namespace VinoAge.World
         readonly List<Settlement> fixedZones = new List<Settlement>();
         readonly ConcurrentDictionary<long, Settlement> cellCache = new ConcurrentDictionary<long, Settlement>();
         readonly ConcurrentDictionary<long, Region> regionCache = new ConcurrentDictionary<long, Region>();
+        readonly ConcurrentDictionary<long, HuntingGround> huntCache = new ConcurrentDictionary<long, HuntingGround>();
+        readonly bool huntingEnabled;
+        readonly float huntingSpacing, huntingChance, huntRadiusMin, huntRadiusMax, levelDistance;
         static readonly Settlement None = new Settlement();
+        static readonly HuntingGround NoGround = new HuntingGround();
 
         public readonly int resolution;
         public readonly float chunkSize, spacing;
@@ -96,6 +117,12 @@ namespace VinoAge.World
             settlementFalloff = s.settlementFalloff;
             heightScale = s.heightScale;
             vineyardRing = s.vineyardRing;
+            huntingEnabled = s.huntingGrounds;
+            huntingSpacing = Mathf.Max(150f, s.huntingSpacing);
+            huntingChance = s.huntingChance;
+            huntRadiusMin = Mathf.Max(10f, s.huntingRadius.x);
+            huntRadiusMax = Mathf.Max(huntRadiusMin, s.huntingRadius.y);
+            levelDistance = Mathf.Max(500f, s.levelDistance);
             resolution = Mathf.Max(2, s.chunkResolution);
             chunkSize = s.chunkSize;
             spacing = s.Spacing;
@@ -463,6 +490,98 @@ namespace VinoAge.World
             return unique;
         }
 
+        // ------------------------------------------------------------------ hunting grounds
+        static readonly string[] HuntAdj = { "Gnarlroot", "Bloodvine", "Howling", "Sourgrape", "Bramble", "Withered", "Feral",
+            "Crow's", "Thornback", "Forsaken", "Rotvine", "Tusker's", "Grimleaf", "Wolfsbane", "Blighted", "Shrieking",
+            "Hollowvine", "Gravemoss", "Redfang", "Vinegar", "Murkroot", "Ironbark", "Dregs", "Ashgrape", "Blackthorn",
+            "Wailing", "Cinder", "Bonevine", "Sallow", "Grimtusk", "Wildgrape", "Hag's" };
+        static readonly string[] HuntForest = { "Hollow", "Thicket", "Glade", "Den", "Grove", "Tangle" };
+        static readonly string[] HuntMount = { "Ravine", "Crags", "Gorge", "Pass", "Scree", "Cliffs" };
+        static readonly string[] HuntLow = { "Barrows", "Gully", "Ruins", "Wilds", "Burrows", "Old Press" };
+        static readonly string[] HuntLake = { "Marsh", "Shallows", "Fen", "Bog" };
+
+        /// <summary>Monster level a hunting ground at this distance from the starting town starts at.</summary>
+        public int LevelAtDistance(float meters)
+        {
+            float t = Mathf.Clamp01((meters - 250f) / (levelDistance - 250f));
+            return Mathf.Clamp(1 + Mathf.RoundToInt(t * 89f), 1, 90);
+        }
+
+        /// <summary>Hunting ground in a grid cell, or null. Deterministic and cached.</summary>
+        public HuntingGround HuntingGroundInCell(int ix, int iz)
+        {
+            if (!huntingEnabled) return null;
+            long key = ((long)ix << 32) ^ (uint)iz;
+            var g = huntCache.GetOrAdd(key, cellKey =>
+            {
+                if (Noise2D.Hash01(ix, iz, seed + 41) > huntingChance) return NoGround;
+                float jx = Noise2D.Hash01(ix, iz, seed + 42), jz = Noise2D.Hash01(ix, iz, seed + 43);
+                // grid shifted half a cell against the settlement grid, so hunts sit between villages
+                var c = new Vector2((ix + 0.5f + 0.25f + 0.5f * jx) * huntingSpacing, (iz + 0.5f + 0.25f + 0.5f * jz) * huntingSpacing);
+                float radius = Mathf.Lerp(huntRadiusMin, huntRadiusMax, Noise2D.Hash01(ix, iz, seed + 44));
+                if ((c - spawn.center).magnitude < spawn.radius * (1f + vineyardRing) + spawn.falloff + radius + 60f) return NoGround;
+                float h = NaturalHeight(c.x, c.y, out float riv);
+                if (h < waterLevel + 0.01f || riv > 0.5f) return NoGround;
+                // keep clear of settlements and their vineyards
+                var near = new List<Settlement>();
+                SettlementsNear(c - Vector2.one * radius, c + Vector2.one * radius, near);
+                foreach (var st in near)
+                    if ((st.center - c).magnitude < st.radius * (1f + vineyardRing) + st.falloff + radius) return NoGround;
+                // mostly dry land inside the ring
+                int wetCount = 0;
+                for (int i = 0; i < 8; i++)
+                {
+                    float a = i * Mathf.PI / 4f;
+                    if (NaturalHeight(c.x + Mathf.Cos(a) * radius * 0.7f, c.y + Mathf.Sin(a) * radius * 0.7f, out _) < waterLevel) wetCount++;
+                }
+                if (wetCount > 2) return NoGround;
+
+                var region = RegionAt(c.x, c.y);
+                int lvl = LevelAtDistance((c - spawn.center).magnitude) + Mathf.RoundToInt((Noise2D.Hash01(ix, iz, seed + 45) - 0.5f) * 4f);
+                lvl = Mathf.Clamp(lvl, 1, 90);
+                var nouns = region.kind == RegionKind.Mountains ? HuntMount : region.kind == RegionKind.Forest ? HuntForest
+                    : region.kind == RegionKind.Lake ? HuntLake : HuntLow;
+                // lattice pick instead of a hash: neighbouring cells never share an adjective
+                int s1 = (int)(Noise2D.Hash01(1, 2, seed + 46) * 997), s2 = (int)(Noise2D.Hash01(3, 4, seed + 47) * 997);
+                int adj = Mod(ix * 5 + iz * 11 + s1, HuntAdj.Length);
+                int noun = Mod(ix * 2 + iz * 3 + s2 + adj / 3, nouns.Length);
+                return new HuntingGround
+                {
+                    name = HuntAdj[adj] + " " + nouns[noun],
+                    center = c, radius = radius, terrain = region.kind,
+                    minLevel = lvl, maxLevel = Mathf.Min(95, lvl + 4 + (lvl > 60 ? 2 : 0)),
+                    hash = (ix * 92821 + iz * 68917) ^ seed
+                };
+            });
+            return ReferenceEquals(g, NoGround) ? null : g;
+        }
+
+        /// <summary>Hunting grounds within range of a point, nearest first.</summary>
+        public List<HuntingGround> HuntingGroundsWithin(Vector2 p, float range)
+        {
+            var result = new List<HuntingGround>();
+            if (!huntingEnabled) return result;
+            int x0 = Mathf.FloorToInt((p.x - range) / huntingSpacing) - 1, x1 = Mathf.FloorToInt((p.x + range) / huntingSpacing);
+            int z0 = Mathf.FloorToInt((p.y - range) / huntingSpacing) - 1, z1 = Mathf.FloorToInt((p.y + range) / huntingSpacing);
+            for (int z = z0; z <= z1; z++)
+            for (int x = x0; x <= x1; x++)
+            {
+                var g = HuntingGroundInCell(x, z);
+                if (g != null && (g.center - p).sqrMagnitude <= range * range) result.Add(g);
+            }
+            result.Sort((a, b) => (a.center - p).sqrMagnitude.CompareTo((b.center - p).sqrMagnitude));
+            return result;
+        }
+
+        /// <summary>The hunting ground containing a position (with a small margin), or null.</summary>
+        public HuntingGround HuntingGroundAt(float px, float pz, float margin = 10f)
+        {
+            var p = new Vector2(px, pz);
+            foreach (var g in HuntingGroundsWithin(p, huntRadiusMax + margin))
+                if ((g.center - p).magnitude < g.radius + margin) return g;
+            return null;
+        }
+
         // ------------------------------------------------------------------ chunks
         /// <summary>Generate one chunk's samples (same layout as a baked chunk file). Thread-safe.</summary>
         public ChunkData BuildChunk(int cx, int cz)
@@ -515,6 +634,8 @@ namespace VinoAge.World
             ApplySettlements(px, pz, ref h, out float village);
             return Moisture(px, pz, h, riv, village);
         }
+
+        static int Mod(int a, int n) => ((a % n) + n) % n;
 
         static float Smooth(float a, float b, float x)
         {

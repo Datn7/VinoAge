@@ -425,6 +425,12 @@ namespace VinoAge.EditorTools
                 pop.closeButtonSprite = LoginSceneBuilder.LoadSprite("ui_button");
             }
 
+            if (s.mode == WorldMode.Endless)
+            {
+                WorldPrefabs.EnsureMonsters(s);
+                TrainingGroundsBuilder.EnsurePlayerSystems(); // levels, professions, weapons, HUD, combat FX
+            }
+
             var cycle = sun.gameObject.AddComponent<DayNightCycle>();
             cycle.sun = sun;
             cycle.daySky = sky;
@@ -478,6 +484,9 @@ namespace VinoAge.EditorTools
                 sb.Append(" | Regions: ");
                 foreach (var off in new[] { Vector2.zero, new Vector2(3000, 0), new Vector2(0, 3000), new Vector2(-3000, -3000) })
                     sb.Append(g.RegionAt(g.Spawn.center.x + off.x, g.Spawn.center.y + off.y).name + "; ");
+                sb.Append(" | Hunting grounds: ");
+                foreach (var hg in g.HuntingGroundsWithin(g.Spawn.center, 2500f))
+                    sb.Append($"{hg.name} [{hg.LevelLabel}, {(hg.center - g.Spawn.center).magnitude:0} m, {string.Join("/", WorldPopulator.TypesFor(hg, s.monsters).ConvertAll(m => m.name))}]; ");
                 WorldPopulator.Arrival(g.Spawn, out var arr, out float yaw);
                 WorldPopulator.Placement(g.Spawn, out var npcAt, out _);
                 sb.Append($" | Spawn gatekeeper at {npcAt}, arrival {arr} yaw {yaw:0}");

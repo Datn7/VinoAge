@@ -64,7 +64,66 @@ namespace VinoAge.EditorTools
                         Debug.Log("[VinoAge] Standing next to the gatekeeper of " + here.displayName);
                     }
                 }
-                else if (!which.StartsWith("tp ") && which != "near") LoginSceneBuilder.Build();
+                else if (which.StartsWith("hunt ") && Application.isPlaying && VinoAge.World.WorldPopulator.Instance != null)
+                {
+                    // dev: "hunt N" teleports to the Nth hunting ground offered at the starting town
+                    var pop = VinoAge.World.WorldPopulator.Instance;
+                    var from = pop.streamer.Generator.Spawn.center;
+                    var list = pop.HuntingDestinations(from);
+                    if (list.Count > 0)
+                    {
+                        int n = Mathf.Clamp(int.Parse(which.Substring(5)), 0, list.Count - 1);
+                        pop.TeleportTo(list[n], from);
+                        Debug.Log($"[VinoAge] Hunting at {list[n].name} ({list[n].LevelLabel}) centre {list[n].center} r {list[n].radius:0}");
+                    }
+                }
+                else if (which == "approach" && Application.isPlaying)
+                {
+                    // dev: stand 4 m from the nearest living monster, facing it
+                    var cam = Camera.main.transform.position;
+                    VinoAge.Gameplay.TrainingTarget best = null;
+                    foreach (var t in VinoAge.Gameplay.TrainingTarget.All)
+                        if (t.IsAlive && (best == null || (t.transform.position - cam).sqrMagnitude < (best.transform.position - cam).sqrMagnitude)) best = t;
+                    if (best != null && VinoAge.World.WorldPopulator.Instance != null)
+                    {
+                        var to = best.transform.position;
+                        var dir = cam - to; dir.y = 0; dir = dir.normalized;
+                        var stand = to + dir * 4f;
+                        var look = to - stand;
+                        VinoAge.World.PlayerTeleport.To(VinoAge.World.WorldPopulator.Instance, stand, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg);
+                        Debug.Log($"[VinoAge] Approaching {best.displayName} Lv {best.level} at {to}");
+                    }
+                }
+                else if (which == "strike" && Application.isPlaying && VinoAge.Gameplay.PlayerProgress.Instance != null)
+                {
+                    // dev: one player-strength hit on the nearest monster (as if swung at)
+                    var cam = Camera.main.transform.position;
+                    VinoAge.Gameplay.TrainingTarget best = null;
+                    foreach (var t in VinoAge.Gameplay.TrainingTarget.All)
+                        if (t.IsAlive && (best == null || (t.transform.position - cam).sqrMagnitude < (best.transform.position - cam).sqrMagnitude)) best = t;
+                    if (best != null)
+                    {
+                        var pp = VinoAge.Gameplay.PlayerProgress.Instance;
+                        best.TakeDamage(pp.Damage * 4f, best.AimPoint);
+                        Debug.Log($"[VinoAge] Struck {best.displayName}: {best.Hp:0}/{best.MaxHp:0}, player XP {pp.Xp} Lv {pp.Level}");
+                    }
+                }
+                else if (which.StartsWith("hurt ") && Application.isPlaying && VinoAge.Gameplay.PlayerProgress.Instance != null)
+                {
+                    var pp = VinoAge.Gameplay.PlayerProgress.Instance;
+                    pp.TakeDamage(float.Parse(which.Substring(5)), "dev");
+                    Debug.Log($"[VinoAge] Player HP {pp.Hp:0}/{pp.MaxHp:0} dead={pp.IsDead}");
+                }
+                else if (which == "status" && Application.isPlaying && VinoAge.Gameplay.PlayerProgress.Instance != null)
+                {
+                    var pp = VinoAge.Gameplay.PlayerProgress.Instance;
+                    int alive = 0;
+                    foreach (var t in VinoAge.Gameplay.TrainingTarget.All) if (t.IsAlive) alive++;
+                    Debug.Log($"[VinoAge] Status: Lv {pp.Level} HP {pp.Hp:0}/{pp.MaxHp:0} dead={pp.IsDead} pos {Camera.main.transform.position} monsters alive {alive}/{VinoAge.Gameplay.TrainingTarget.All.Count}");
+                }
+                else if (which == "login") LoginSceneBuilder.Build();
+                else if (!which.StartsWith("tp ") && which != "near")
+                    Debug.LogWarning("[VinoAge] Unknown rebuild request: " + which);
             }
             if (!File.Exists(RequestFile)) return;
             var args = File.ReadAllText(RequestFile).Trim();

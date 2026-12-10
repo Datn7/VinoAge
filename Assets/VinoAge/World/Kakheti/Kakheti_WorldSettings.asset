@@ -26,6 +26,84 @@ MonoBehaviour:
   settlementRadius: 40
   settlementFalloff: 45
   vineyardRing: 2.5
+  huntingGrounds: 1
+  huntingSpacing: 560
+  huntingChance: 0.65
+  huntingRadius: {x: 35, y: 60}
+  levelDistance: 7000
+  monsters:
+  - name: Tusked Boar
+    prefab: {fileID: 4586440861727693366, guid: 4e9a62028e398074b9b11b6ec4469356, type: 3}
+    minLevel: 1
+    maxLevel: 22
+    aggressive: 0
+    scale: 1
+    hpMultiplier: 1
+    xpMultiplier: 1
+    moveSpeed: 3.2
+    labelHeight: 1.5
+    hitColor: {r: 0.95, g: 0.7, b: 0.45, a: 1}
+    weight: 1
+  - name: Thornhound
+    prefab: {fileID: 7900194692821810818, guid: c8533d369f3938a41ae171b61cb382bf, type: 3}
+    minLevel: 6
+    maxLevel: 40
+    aggressive: 1
+    scale: 1
+    hpMultiplier: 0.9
+    xpMultiplier: 1.1
+    moveSpeed: 4.2
+    labelHeight: 1.55
+    hitColor: {r: 0.6, g: 1, b: 0.4, a: 1}
+    weight: 1
+  - name: Vine Golem
+    prefab: {fileID: 2694285264806555644, guid: aa580e2329d00994aac0b12b1d30e11a, type: 3}
+    minLevel: 14
+    maxLevel: 45
+    aggressive: 0
+    scale: 1
+    hpMultiplier: 1.1
+    xpMultiplier: 1.1
+    moveSpeed: 2.3
+    labelHeight: 2.4
+    hitColor: {r: 0.5, g: 1, b: 0.4, a: 1}
+    weight: 1
+  - name: Stone Golem
+    prefab: {fileID: 1135102441095347916, guid: 5a0f430b702a3a545bdd360c9a36f75a, type: 3}
+    minLevel: 30
+    maxLevel: 66
+    aggressive: 1
+    scale: 1
+    hpMultiplier: 1.3
+    xpMultiplier: 1.25
+    moveSpeed: 2.2
+    labelHeight: 3.1
+    hitColor: {r: 0.8, g: 0.8, b: 0.85, a: 1}
+    weight: 1
+  - name: Wine Wraith
+    prefab: {fileID: 6936769927144908704, guid: 68ffb52d38e4aba4a871727a01615629, type: 3}
+    minLevel: 45
+    maxLevel: 85
+    aggressive: 1
+    scale: 1
+    hpMultiplier: 1.2
+    xpMultiplier: 1.3
+    moveSpeed: 3.6
+    labelHeight: 3
+    hitColor: {r: 1, g: 0.3, b: 0.45, a: 1}
+    weight: 1
+  - name: Ancient Colossus
+    prefab: {fileID: 3200830780013560091, guid: ab8471d578723604291b8cb692990787, type: 3}
+    minLevel: 70
+    maxLevel: 95
+    aggressive: 1
+    scale: 1
+    hpMultiplier: 3
+    xpMultiplier: 3
+    moveSpeed: 2
+    labelHeight: 5.7
+    hitColor: {r: 1, g: 0.4, b: 0.5, a: 1}
+    weight: 0.5
   chunksX: 16
   chunksZ: 16
   chunkSize: 64

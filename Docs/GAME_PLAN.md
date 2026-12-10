@@ -41,6 +41,7 @@ Client architecture: the client is **server-authoritative**. It sends only input
 | **0. Foundation** | Folder structure, placeholder art, **VR login scene** with an in-world keyboard, auth service interface (mock + HTTP) | ✅ in progress |
 | **0.5 Training Grounds** | Cube monsters (Lv 1–90), levels 1–95 with an XP curve, 3 professions with **controller-motion skills**, HUD and board, haptics, placeholder SFX | ✅ first pass |
 | **0.6 World terrain** | Terrain Generator tool, baked chunk streaming, 4 LODs, biomes, GPU-instanced vegetation, water, colliders near the player | ✅ first pass |
+| **0.9 Hunting grounds** | Named monster zones in the wild, level rising with distance from town; wandering/aggressive monsters that fight back; player HP, death → respawn at nearest settlement; gatekeepers teleport to hunts | ✅ first pass |
 | **0.8 Places & travel** | Named settlements (villages, hamlets, monasteries, watchtowers, old marani, outposts) and regions; Gatekeeper NPCs teleport between them; "Entering ..." banners; prefab-replaceable vegetation + NPC | ✅ first pass |
 | **0.7 Endless open world** | Runtime-generated infinite world (regions, mountain ranges, rivers, lakes, named settlements with vineyard belts), horizon out to 3 km, live editing, interactive map, day/night | ✅ first pass |
 | 1. Accounts | ASP.NET backend (register/login/JWT), server list, **character select and creation** scene (race, class, appearance) | |
@@ -97,10 +98,35 @@ There are two world modes. Pick one in the Terrain Generator window:
   - Use a ray or poke to pick a button. **Farewell** closes the menu until you step away.
   - The teleport fades to black, loads the ground at the destination, and leaves you facing that place's gatekeeper.
 
+### Hunting grounds
+- **Placement:**
+  - Hunting grounds are generated between settlements and never overlap villages or vineyards. They are 35–60 m across and stay on dry land.
+  - Each has a name chosen from the terrain, for example *Gravemoss Hollow*, *Redfang Barrows* or *Cinder Gorge*.
+- **Level:** monster level rises with distance from Qvevri Crossing. A ground at about 0.4 km is Lv 1–5, one at 2 km is around Lv 25, and around Lv 90 is reached at `levelDistance` (7 km).
+- **Monsters** come from `WorldSettings.monsters`. Each type has a prefab, a level range, an aggressive flag, speed, HP/XP multipliers and a weight. A ground uses one or two of the types that fit its level range.
+  - Tusked Boar: Lv 1–22, passive.
+  - Thornhound: Lv 6–40, aggressive.
+  - Vine Golem: Lv 14–45, passive.
+  - Stone Golem: Lv 30–66, aggressive.
+  - Wine Wraith: Lv 45–85, aggressive.
+  - Ancient Colossus: Lv 70–95, aggressive and rare.
+- **Monster behaviour (`MonsterAI`):**
+  - Monsters wander around their spawn point. Aggressive ones charge when you come within about 10 m; passive ones fight back when hit.
+  - They melee you, with damage scaling by level difference.
+  - They give up when pulled 25 m past the ground's edge or when you are more than 70 m away, then walk home and heal.
+  - After dying they respawn at home 25 s later.
+- **Player:**
+  - HP regenerates after 6 s out of combat.
+  - Each hit shows a red flash and a damage number.
+  - At 0 HP: "You have fallen", then a fade to the nearest settlement with full HP. There is no XP penalty yet.
+- **Gatekeepers** list up to 4 hunting grounds, at most one per 10-level bracket, sorted by level. You arrive just outside the ground's edge, facing it.
+- **Map:** the generator window draws hunting grounds as red rings with their name and level range.
+
 ### Replacing assets (prefabs)
 - **Vegetation:** each layer has a `prefab`, and placeholders live in `Prefabs/Placeholders/World/Veg_*.prefab`.
   - Every MeshRenderer in the prefab is drawn GPU-instanced. If it has a LODGroup, only LOD0 is used.
   - The prefab's own colliders become pooled collision proxies near the player. If it has none, a capsule is used.
+- **Monsters:** `Prefabs/Placeholders/World/Mon_*.prefab`, or set any prefab on a monster type. The prefab is visual only: feet at the pivot, facing +Z. Its colliders are the hit boxes; if it has none, a capsule is fitted.
 - **Gatekeeper:** `Prefabs/Placeholders/World/NPC_Gatekeeper.prefab` is visual only. Renderers named `Robe*` get a random colour.
 - **Ground and water:** swap the detail texture in `Materials/World/M_Terrain.mat` and edit `M_Water.mat`.
 

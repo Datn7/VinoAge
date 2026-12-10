@@ -190,9 +190,10 @@ namespace VinoAge.EditorTools
             GUI.EndClip();
             EditorGUILayout.LabelField(mapInfo, EditorStyles.miniLabel);
             EditorGUILayout.LabelField("Drag = pan · wheel = zoom · click = fly the Scene view there (north is up)", EditorStyles.miniLabel);
-            EditorGUILayout.HelpBox("Every settlement gets a Gatekeeper NPC (teleporter) at runtime. Vegetation and the " +
-                "Gatekeeper are prefabs in " + WorldPrefabs.PrefabDir + ": replace their contents, or set your own prefab " +
-                "on a vegetation layer below / on the World object's WorldPopulator.", MessageType.None);
+            EditorGUILayout.HelpBox("Every settlement gets a Gatekeeper NPC (teleporter) at runtime. Red rings are hunting " +
+                "grounds: monster level rises with distance from the starting town (see Level Distance). Vegetation, " +
+                "monsters and the Gatekeeper are prefabs in " + WorldPrefabs.PrefabDir + ": replace their contents, or set " +
+                "your own prefab on a vegetation layer / monster type below, or on the World object's WorldPopulator.", MessageType.None);
         }
 
         void DrawBaked()
@@ -331,6 +332,24 @@ namespace VinoAge.EditorTools
                 var text = s.isSpawn ? "★ " + s.displayName : s.displayName;
                 GUI.Label(new Rect(p.x + 5, p.y - 7, 200, 16), text, shadow);
                 GUI.Label(new Rect(p.x + 4, p.y - 8, 200, 16), text, label);
+            }
+            if (gen != null)
+            {
+                // hunting grounds: red rings, name + level range when zoomed in
+                var huntStyle = new GUIStyle(EditorStyles.miniLabel) { normal = { textColor = new Color(1f, 0.6f, 0.5f) } };
+                var huntShadow = new GUIStyle(huntStyle) { normal = { textColor = new Color(0, 0, 0, 0.8f) } };
+                foreach (var hg in gen.HuntingGroundsWithin(mapTexCenter, mapTexSize * 0.72f))
+                {
+                    var p = WorldToMap(r, hg.center);
+                    if (!r.Contains(p)) continue;
+                    float rad = Mathf.Max(2.5f, hg.radius / mapTexSize * r.width);
+                    Handles.color = new Color(1f, 0.3f, 0.25f, 0.9f);
+                    Handles.DrawWireDisc(p, Vector3.forward, rad);
+                    if (!showNames || mapSizeKm > 8f) continue;
+                    var text = $"{hg.name} ({hg.LevelLabel})";
+                    GUI.Label(new Rect(p.x + rad + 3, p.y - 7, 220, 16), text, huntShadow);
+                    GUI.Label(new Rect(p.x + rad + 2, p.y - 8, 220, 16), text, huntStyle);
+                }
             }
             var sv = SceneView.lastActiveSceneView;
             if (sv != null && sv.camera != null)

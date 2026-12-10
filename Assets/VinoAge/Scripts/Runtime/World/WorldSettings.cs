@@ -45,6 +45,27 @@ namespace VinoAge.World
     }
 
     [Serializable]
+    public class MonsterType
+    {
+        public string name = "Monster";
+        [Tooltip("Visual only: feet at the pivot, facing +Z, with colliders as hit boxes (a capsule is added if none).")]
+        public GameObject prefab;
+        [Range(1, 95)] public int minLevel = 1;
+        [Range(1, 95)] public int maxLevel = 20;
+        [Tooltip("Attacks players who come close. Passive monsters only fight back.")]
+        public bool aggressive;
+        public float scale = 1f;
+        public float hpMultiplier = 1f;
+        public float xpMultiplier = 1f;
+        public float moveSpeed = 3f;
+        [Tooltip("Height of the name / HP label above the feet.")]
+        public float labelHeight = 2.2f;
+        public Color hitColor = new Color(1f, 0.85f, 0.5f);
+        [Tooltip("Relative chance among the types that fit a hunting ground.")]
+        public float weight = 1f;
+    }
+
+    [Serializable]
     public class VegetationLayer
     {
         public string name = "Layer";
@@ -108,6 +129,18 @@ namespace VinoAge.World
         public float settlementFalloff = 45f;
         [Tooltip("Vineyard belt around villages, in village radii.")]
         [Range(0, 6)] public float vineyardRing = 2.5f;
+
+        [Header("Hunting grounds (endless world)")]
+        public bool huntingGrounds = true;
+        [Tooltip("Grid size (m) for hunting grounds. One at most per cell, never inside a settlement.")]
+        public float huntingSpacing = 560f;
+        [Range(0, 1)] public float huntingChance = 0.65f;
+        [Tooltip("Min / max radius (m) of a hunting ground.")]
+        public Vector2 huntingRadius = new Vector2(35f, 60f);
+        [Tooltip("Distance (m) from the starting town where monsters reach level ~90.")]
+        public float levelDistance = 7000f;
+        [Tooltip("Monster types. A hunting ground uses the types whose level range overlaps its own.")]
+        public List<MonsterType> monsters = new List<MonsterType>();
 
         [Header("Size (chunk size/resolution apply to both modes)")]
         [Min(1)] public int chunksX = 16;

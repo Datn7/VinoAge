@@ -94,6 +94,19 @@ namespace VinoAge.World
             return f;
         }
 
+        /// <summary>Brief coloured flash (e.g. red when hurt). Skipped while a fade is running.</summary>
+        public IEnumerator Flash(Color color, float seconds)
+        {
+            if (image.color.a > 0.01f && image.color.r < 0.01f) yield break; // black fade in progress
+            for (float t = 0; t < seconds; t += Time.unscaledDeltaTime)
+            {
+                if (PlayerTeleport.Busy) yield break;
+                image.color = new Color(color.r, color.g, color.b, color.a * (1f - t / seconds));
+                yield return null;
+            }
+            if (!PlayerTeleport.Busy) image.color = new Color(0, 0, 0, 0);
+        }
+
         public IEnumerator Fade(float to, float seconds)
         {
             float from = image.color.a;
