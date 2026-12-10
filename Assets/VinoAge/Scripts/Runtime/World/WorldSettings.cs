@@ -50,7 +50,10 @@ namespace VinoAge.World
         public string name = "Layer";
         public bool enabled = true;
         public VegetationShape shape;
-        [Tooltip("Only used when Shape = Custom. Must use a material with GPU instancing.")]
+        [Tooltip("Your model. Its meshes/materials are drawn GPU-instanced (LOD0 if it has a LODGroup); " +
+                 "its colliders are used near the player. Empty = built-in placeholder shape.")]
+        public GameObject prefab;
+        [Tooltip("Legacy: used when Shape = Custom and no prefab is set.")]
         public Mesh customMesh;
         [Tooltip("Instances per hectare (100 x 100 m) where the biome fully matches.")]
         public float density = 100f;
@@ -90,6 +93,8 @@ namespace VinoAge.World
         [Header("Endless world")]
         [Tooltip("Where new players appear (world X/Z). A settlement is always flattened here.")]
         public Vector2 spawnPoint = Vector2.zero;
+        [Tooltip("Name of the starting town.")]
+        public string spawnName = "Qvevri Crossing";
         [Tooltip("Size (m) of the big regions: wide lowlands vs. mountain ranges.")]
         public float regionScale = 3200f;
         public bool rivers = true;

@@ -41,6 +41,7 @@ Client architecture: the client is **server-authoritative**. It sends only input
 | **0. Foundation** | Folder structure, placeholder art, **VR login scene** with an in-world keyboard, auth service interface (mock + HTTP) | ✅ in progress |
 | **0.5 Training Grounds** | Cube monsters (Lv 1–90), levels 1–95 with an XP curve, 3 professions with **controller-motion skills**, HUD and board, haptics, placeholder SFX | ✅ first pass |
 | **0.6 World terrain** | Terrain Generator tool, baked chunk streaming, 4 LODs, biomes, GPU-instanced vegetation, water, colliders near the player | ✅ first pass |
+| **0.8 Places & travel** | Named settlements (villages, hamlets, monasteries, watchtowers, old marani, outposts) and regions; Gatekeeper NPCs teleport between them; "Entering ..." banners; prefab-replaceable vegetation + NPC | ✅ first pass |
 | **0.7 Endless open world** | Runtime-generated infinite world (regions, mountain ranges, rivers, lakes, named settlements with vineyard belts), horizon out to 3 km, live editing, interactive map, day/night | ✅ first pass |
 | 1. Accounts | ASP.NET backend (register/login/JWT), server list, **character select and creation** scene (race, class, appearance) | |
 | 2. Offline core | Locomotion presets, player stats, melee and spell combat, target lock, mob AI, loot, wrist UI, inventory | |
@@ -83,6 +84,25 @@ There are two world modes. Pick one in the Terrain Generator window:
 - **Horizon** (Endless only): one coarse mesh out to 3 km. It is built on a worker thread, re-centred as the player moves, and sunk under the detailed chunks. Fog then fades distant mountain ranges instead of cutting them off at 320 m.
 - **Live editing:** editing the settings asset rebuilds the world within about 0.35 s, in Play mode too. With **Preview In Editor** turned on, the world also streams around the Scene view camera while you edit. These preview objects are never saved.
 - **`DayNightCycle`:** sun, ambient light, fog and sky exposure follow a single `timeOfDay` value, which a server can sync later.
+
+### Places, names & travel
+- **Starting town:** *Qvevri Crossing*. You can rename it with `spawnName`.
+- **Settlements:**
+  - A settlement is one of six kinds: Village, Hamlet, Monastery, Watchtower, Old Marani (wine cellar) or Outpost.
+  - Each gets an invented Georgian-flavoured name, such as *Monastery of Shilvari* or *Old Marani of Ghvirisi*, and a gatekeeper with a random name.
+- **Regions** are named from their terrain, for example *Thornspine Range*, *Mistwater Mere*, *Ashwood Forest* or *Saperavi Hills*. The names show on the map and in "Entering ..." banners as you travel.
+- **`WorldPopulator`** (on the World object) spawns a Gatekeeper at every settlement within 220 m of the player.
+- **Travel menu:**
+  - Walk within 3 m of a gatekeeper and a menu opens. It lists the starting town plus the nearest settlements within 6 km.
+  - Use a ray or poke to pick a button. **Farewell** closes the menu until you step away.
+  - The teleport fades to black, loads the ground at the destination, and leaves you facing that place's gatekeeper.
+
+### Replacing assets (prefabs)
+- **Vegetation:** each layer has a `prefab`, and placeholders live in `Prefabs/Placeholders/World/Veg_*.prefab`.
+  - Every MeshRenderer in the prefab is drawn GPU-instanced. If it has a LODGroup, only LOD0 is used.
+  - The prefab's own colliders become pooled collision proxies near the player. If it has none, a capsule is used.
+- **Gatekeeper:** `Prefabs/Placeholders/World/NPC_Gatekeeper.prefab` is visual only. Renderers named `Robe*` get a random colour.
+- **Ground and water:** swap the detail texture in `Materials/World/M_Terrain.mat` and edit `M_Water.mat`.
 
 ### Tool
 - **Interactive map:** drag to pan, use the wheel to zoom, and click to fly the Scene view to that spot. Settlement names and the streaming radius are drawn on it.

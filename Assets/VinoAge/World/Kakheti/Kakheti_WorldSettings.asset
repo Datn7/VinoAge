@@ -16,6 +16,7 @@ MonoBehaviour:
   seed: 1337
   mode: 0
   spawnPoint: {x: 0, y: 0}
+  spawnName: Qvevri Crossing
   regionScale: 3200
   rivers: 1
   riverScale: 1100
@@ -119,6 +120,7 @@ MonoBehaviour:
   - name: Pines
     enabled: 1
     shape: 0
+    prefab: {fileID: 7385906708714309671, guid: d394862cdcb42d042bdd8857d02afecb, type: 3}
     customMesh: {fileID: 0}
     density: 160
     biomes: 24
@@ -136,6 +138,7 @@ MonoBehaviour:
   - name: Oaks
     enabled: 1
     shape: 1
+    prefab: {fileID: 8918743897198832779, guid: 5459605ce3e10be43949ce7d51a1b83e, type: 3}
     customMesh: {fileID: 0}
     density: 45
     biomes: 10
@@ -153,6 +156,7 @@ MonoBehaviour:
   - name: Grapevines
     enabled: 1
     shape: 5
+    prefab: {fileID: 5870705731578184774, guid: 4c4ea433d4ade4643a655c5cd9c921df, type: 3}
     customMesh: {fileID: 0}
     density: 1
     biomes: 4
@@ -170,6 +174,7 @@ MonoBehaviour:
   - name: Bushes
     enabled: 1
     shape: 2
+    prefab: {fileID: 1732203600104820649, guid: 04047cca06ec8f8459e1a90c0c876e33, type: 3}
     customMesh: {fileID: 0}
     density: 120
     biomes: 11
@@ -187,6 +192,7 @@ MonoBehaviour:
   - name: Rocks
     enabled: 1
     shape: 3
+    prefab: {fileID: 3584314204072369352, guid: a412b687b1bd8074a8085991c8aa0a22, type: 3}
     customMesh: {fileID: 0}
     density: 70
     biomes: 50
@@ -204,6 +210,7 @@ MonoBehaviour:
   - name: Grass
     enabled: 1
     shape: 4
+    prefab: {fileID: 3497686406740890357, guid: ee615114109f06a479876474a6348085, type: 3}
     customMesh: {fileID: 0}
     density: 2600
     biomes: 14

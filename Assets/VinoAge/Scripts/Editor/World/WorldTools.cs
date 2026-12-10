@@ -23,7 +23,11 @@ namespace VinoAge.EditorTools
         public static WorldSettings GetOrCreateDefault()
         {
             var s = AssetDatabase.LoadAssetAtPath<WorldSettings>(DefaultSettingsPath);
-            if (s != null) return s;
+            if (s != null)
+            {
+                if (s.vegetation.Exists(l => l.prefab == null)) { EnsureMaterials(s); WorldPrefabs.EnsureVegetationPrefabs(s); }
+                return s;
+            }
             Directory.CreateDirectory(Path.GetDirectoryName(DefaultSettingsPath));
             s = ScriptableObject.CreateInstance<WorldSettings>();
             s.ResetToDefaults();
@@ -349,6 +353,7 @@ namespace VinoAge.EditorTools
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             ClearScenePreview(true);
             EnsureMaterials(s);
+            WorldPrefabs.EnsureVegetationPrefabs(s);
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             // daylight, haze that hides the streaming edge
@@ -410,6 +415,16 @@ namespace VinoAge.EditorTools
             world.snapToGround = origin != null ? origin.transform : null;
             world.previewInEditor = true;
 
+            if (s.mode == WorldMode.Endless)
+            {
+                var pop = world.gameObject.AddComponent<WorldPopulator>();
+                pop.streamer = world;
+                pop.gatekeeperPrefab = WorldPrefabs.GetOrCreateGatekeeper();
+                pop.panelSprite = LoginSceneBuilder.LoadSprite("ui_panel_frame");
+                pop.buttonSprite = LoginSceneBuilder.LoadSprite("ui_button_secondary");
+                pop.closeButtonSprite = LoginSceneBuilder.LoadSprite("ui_button");
+            }
+
             var cycle = sun.gameObject.AddComponent<DayNightCycle>();
             cycle.sun = sun;
             cycle.daySky = sky;
@@ -456,6 +471,17 @@ namespace VinoAge.EditorTools
                 var t0 = System.DateTime.Now;
                 var map = EndlessMap(s, new EndlessGenerator(s), new EndlessGenerator(s).Spawn.center, 16000f, 512, null);
                 File.WriteAllBytes("Temp/vinoage_map.png", map.EncodeToPNG());
+                var g = new EndlessGenerator(s);
+                var sb = new System.Text.StringBuilder("[VinoAge] Places near spawn: ");
+                foreach (var st in g.SettlementsWithin(g.Spawn.center, 3000f))
+                    sb.Append($"{st.displayName} [{st.kind}, keeper {st.keeperName}, {(st.center - g.Spawn.center).magnitude:0} m]; ");
+                sb.Append(" | Regions: ");
+                foreach (var off in new[] { Vector2.zero, new Vector2(3000, 0), new Vector2(0, 3000), new Vector2(-3000, -3000) })
+                    sb.Append(g.RegionAt(g.Spawn.center.x + off.x, g.Spawn.center.y + off.y).name + "; ");
+                WorldPopulator.Arrival(g.Spawn, out var arr, out float yaw);
+                WorldPopulator.Placement(g.Spawn, out var npcAt, out _);
+                sb.Append($" | Spawn gatekeeper at {npcAt}, arrival {arr} yaw {yaw:0}");
+                Debug.Log(sb.ToString());
                 Debug.Log($"[VinoAge] Spawn ground {new EndlessGenerator(s).Spawn.height01 * s.heightScale:0.0} m at {new EndlessGenerator(s).Spawn.center}. Endless map 16 km written in {(System.DateTime.Now - t0).TotalMilliseconds:0} ms");
                 return;
             }

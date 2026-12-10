@@ -59,6 +59,8 @@ namespace VinoAge.World
             public int lod = -1;
             public bool colliderReady, colliderBaking;
             public readonly List<GameObject> capsules = new List<GameObject>();
+            public readonly List<int> capsuleLayers = new List<int>();   // pool index per collider object (-1 = capsule)
+            public Matrix4x4[][][] partMatrices;                          // [layer][part] for prefab parts with an offset
             public Vector3 origin;
             public bool unloaded, missing;
         }
@@ -70,12 +72,13 @@ namespace VinoAge.World
         readonly Queue<Action> uploads = new Queue<Action>();
         readonly Stack<GameObject> chunkPool = new Stack<GameObject>();
         readonly Stack<GameObject> capsulePool = new Stack<GameObject>();
+        Stack<GameObject>[] proxyPools;
         readonly List<Vector2Int> scratch = new List<Vector2Int>();
         readonly Plane[] frustum = new Plane[6];
 
         BiomePalette palette;
         VegetationRule[] rules;
-        Mesh[] vegMeshes;
+        VegetationVisual[] visuals;
         EndlessGenerator generator;
         Transform chunkRoot, colliderRoot;
         Camera viewerCamera;
@@ -144,16 +147,6 @@ namespace VinoAge.World
 
             palette = BiomePalette.From(settings);
             generator = Endless ? new EndlessGenerator(settings) : null;
-            rules = new VegetationRule[settings.vegetation.Count];
-            vegMeshes = new Mesh[rules.Length];
-            for (int i = 0; i < rules.Length; i++)
-            {
-                var layer = settings.vegetation[i];
-                rules[i] = VegetationRule.From(layer);
-                vegMeshes[i] = layer.shape == VegetationShape.Custom && layer.customMesh != null
-                    ? layer.customMesh
-                    : ProceduralVegetationMeshes.Get(layer.shape);
-            }
             if (settings.vegetationMaterial != null) settings.vegetationMaterial.enableInstancing = true;
 
             var flags = Playing ? HideFlags.None : HideFlags.HideAndDontSave;
@@ -161,6 +154,18 @@ namespace VinoAge.World
             chunkRoot.SetParent(transform, false);
             colliderRoot = new GameObject("Vegetation Colliders") { hideFlags = flags }.transform;
             colliderRoot.SetParent(transform, false);
+
+            // vegetation: rules for the worker threads, visuals (prefab parts / collision proxies) for the main thread
+            rules = new VegetationRule[settings.vegetation.Count];
+            visuals = new VegetationVisual[rules.Length];
+            proxyPools = new Stack<GameObject>[rules.Length];
+            for (int i = 0; i < rules.Length; i++)
+            {
+                var layer = settings.vegetation[i];
+                rules[i] = VegetationRule.From(layer);
+                visuals[i] = VegetationVisual.From(layer, settings.vegetationMaterial, colliderRoot, flags);
+                proxyPools[i] = new Stack<GameObject>();
+            }
             initialized = true;
 
             // Ground under the player synchronously, so nobody falls through on frame 1.
@@ -183,6 +188,9 @@ namespace VinoAge.World
             while (mainThread.TryDequeue(out _)) { }
             chunkPool.Clear();
             capsulePool.Clear();
+            if (visuals != null) foreach (var v in visuals) v?.Destroy();
+            visuals = null;
+            proxyPools = null;
             if (horizonMesh != null) Kill(horizonMesh);
             if (horizonGo != null) Kill(horizonGo);
             horizonMesh = null;
@@ -726,6 +734,7 @@ namespace VinoAge.World
             });
         }
 
+        /// <summary>Collision near the player: the prefab's own colliders (pooled proxies) or a capsule.</summary>
         void SpawnCapsules(Chunk c)
         {
             if (c.veg == null) return;
@@ -733,14 +742,29 @@ namespace VinoAge.World
             {
                 var r = rules[li];
                 if (!r.collider) continue;
-                foreach (var s in c.veg.colliders[li])
+                var template = visuals[li].colliderTemplate;
+                foreach (var m in c.veg.matrices[li])
                 {
-                    var go = capsulePool.Count > 0 ? capsulePool.Pop() : NewCapsule();
-                    go.transform.position = new Vector3(s.x, s.y, s.z);
-                    var cap = go.GetComponent<CapsuleCollider>();
-                    cap.radius = r.colliderRadius * s.w;
-                    cap.height = r.colliderHeight * s.w;
-                    cap.center = new Vector3(0, cap.height * 0.5f, 0);
+                    GameObject go;
+                    var pos = m.GetPosition();
+                    float scale = m.lossyScale.x;
+                    if (template != null)
+                    {
+                        go = proxyPools[li].Count > 0 ? proxyPools[li].Pop() : Instantiate(template, colliderRoot);
+                        go.transform.SetPositionAndRotation(pos, m.rotation);
+                        go.transform.localScale = m.lossyScale;
+                        c.capsuleLayers.Add(li);
+                    }
+                    else
+                    {
+                        go = capsulePool.Count > 0 ? capsulePool.Pop() : NewCapsule();
+                        go.transform.position = pos;
+                        var cap = go.GetComponent<CapsuleCollider>();
+                        cap.radius = r.colliderRadius * scale;
+                        cap.height = r.colliderHeight * scale;
+                        cap.center = new Vector3(0, cap.height * 0.5f, 0);
+                        c.capsuleLayers.Add(-1);
+                    }
                     go.SetActive(true);
                     c.capsules.Add(go);
                 }
@@ -757,13 +781,17 @@ namespace VinoAge.World
 
         void ReleaseCapsules(Chunk c)
         {
-            foreach (var go in c.capsules)
+            for (int i = 0; i < c.capsules.Count; i++)
             {
+                var go = c.capsules[i];
                 if (go == null) continue;
                 go.SetActive(false);
-                capsulePool.Push(go);
+                int li = c.capsuleLayers[i];
+                if (li >= 0 && proxyPools != null && li < proxyPools.Length) proxyPools[li].Push(go);
+                else capsulePool.Push(go);
             }
             c.capsules.Clear();
+            c.capsuleLayers.Clear();
         }
 
         void UnloadFar(Vector2 p)
@@ -839,15 +867,38 @@ namespace VinoAge.World
                 for (int li = 0; li < rules.Length; li++)
                 {
                     if (dist > rules[li].drawDistance) continue;
-                    var m = c.veg.matrices[li];
-                    for (int start = 0; start < m.Length; start += 1023)
+                    var baseMatrices = c.veg.matrices[li];
+                    if (baseMatrices.Length == 0) continue;
+                    var parts = visuals[li].parts;
+                    for (int pi = 0; pi < parts.Length; pi++)
                     {
-                        int count = Mathf.Min(1023, m.Length - start);
-                        Graphics.RenderMeshInstanced(rp, vegMeshes[li], 0, m, count, start);
-                        VisibleVegetationInstances += count;
+                        var part = parts[pi];
+                        if (part.mesh == null || part.material == null) continue;
+                        var m = part.identity ? baseMatrices : PartMatrices(c, li, pi, part.local);
+                        rp.material = part.material;
+                        for (int start = 0; start < m.Length; start += 1023)
+                        {
+                            int count = Mathf.Min(1023, m.Length - start);
+                            Graphics.RenderMeshInstanced(rp, part.mesh, part.subMesh, m, count, start);
+                            if (pi == 0) VisibleVegetationInstances += count;
+                        }
                     }
                 }
             }
+        }
+
+        /// <summary>Instance matrices for a prefab part that sits off the prefab's pivot (cached per chunk).</summary>
+        Matrix4x4[] PartMatrices(Chunk c, int layer, int part, Matrix4x4 local)
+        {
+            c.partMatrices ??= new Matrix4x4[rules.Length][][];
+            c.partMatrices[layer] ??= new Matrix4x4[visuals[layer].parts.Length][];
+            var cached = c.partMatrices[layer][part];
+            if (cached != null) return cached;
+            var src = c.veg.matrices[layer];
+            cached = new Matrix4x4[src.Length];
+            for (int i = 0; i < src.Length; i++) cached[i] = src[i] * local;
+            c.partMatrices[layer][part] = cached;
+            return cached;
         }
 
         void OnGUI()

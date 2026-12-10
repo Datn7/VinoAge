@@ -5,13 +5,31 @@ using UnityEngine;
 
 namespace VinoAge.World
 {
-    /// <summary>A procedurally placed settlement (flattened ground, vineyards around it, a name for the map).</summary>
+    public enum SettlementKind { Town, Village, Hamlet, Monastery, Watchtower, WineCellar, Outpost }
+
+    /// <summary>A procedurally placed settlement (flattened ground, vineyards around it, a name, a gatekeeper).</summary>
     public sealed class Settlement
     {
-        public string name;
+        public string name;          // root name, e.g. "Okrostani"
+        public string displayName;   // e.g. "Monastery of Okrostani"
+        public string keeperName;    // the gatekeeper NPC living here
+        public SettlementKind kind;
         public Vector2 center;
         public float radius, falloff, height01;
         public bool isSpawn;
+        public int hash;             // stable per settlement (colors, NPC looks...)
+
+        public override string ToString() => displayName ?? name;
+    }
+
+    public enum RegionKind { Lowland, Forest, Mountains, Lake }
+
+    /// <summary>A large named area (several km), e.g. "Thornspine Range".</summary>
+    public struct Region
+    {
+        public string name;
+        public RegionKind kind;
+        public Vector2 center;
     }
 
     /// <summary>
@@ -38,6 +56,7 @@ namespace VinoAge.World
         readonly Settlement spawn;
         readonly List<Settlement> fixedZones = new List<Settlement>();
         readonly ConcurrentDictionary<long, Settlement> cellCache = new ConcurrentDictionary<long, Settlement>();
+        readonly ConcurrentDictionary<long, Region> regionCache = new ConcurrentDictionary<long, Region>();
         static readonly Settlement None = new Settlement();
 
         public readonly int resolution;
@@ -97,16 +116,26 @@ namespace VinoAge.World
             vShore = vals[Mathf.Clamp((int)(s.waterCoverage * N), 1, N - 2)];
             vTop = vals[(int)(N * 0.997f)];
 
-            spawn = MakeSettlement("Spawn", FindSpawn(s.spawnPoint), s.settlementRadius + 10f, s.settlementFalloff, true, true);
+            spawn = MakeSettlement(string.IsNullOrEmpty(s.spawnName) ? "Qvevri Crossing" : s.spawnName,
+                FindSpawn(s.spawnPoint), s.settlementRadius + 10f, s.settlementFalloff, true, true);
+            Name(spawn, SettlementKind.Town, 1);
+            spawn.displayName = spawn.name;
             foreach (var z in s.flattenZones)
             {
+                if (z.name.StartsWith("Spawn")) continue; // the endless world has its own starting town
                 if (!z.useAverageHeight)
                 {
-                    fixedZones.Add(new Settlement { name = z.name, center = z.center, radius = z.radius, falloff = z.falloff,
-                        height01 = Mathf.Max(z.height, waterLevel + 0.03f) });
+                    var fixedZone = new Settlement { name = z.name, center = z.center, radius = z.radius, falloff = z.falloff,
+                        height01 = Mathf.Max(z.height, waterLevel + 0.03f) };
+                    Name(fixedZone, SettlementKind.Village, z.name.GetHashCode());
+                    fixedZone.displayName = z.name;
+                    fixedZones.Add(fixedZone);
                     continue;
                 }
-                fixedZones.Add(MakeSettlement(z.name, z.center, z.radius, z.falloff, false, true));
+                var fz = MakeSettlement(z.name, z.center, z.radius, z.falloff, false, true);
+                Name(fz, SettlementKind.Village, z.name.GetHashCode());
+                fz.displayName = z.name;
+                fixedZones.Add(fz);
             }
         }
 
@@ -260,8 +289,12 @@ namespace VinoAge.World
                 if ((c - spawn.center).sqrMagnitude < settlementSpacing * settlementSpacing * 0.25f) return None;
                 float h = NaturalHeight(c.x, c.y, out float riv);
                 if (h < waterLevel + 0.015f || h > highlandLine || riv > 0.6f) return None; // no villages in lakes/peaks/rivers
-                float size = 0.75f + 0.6f * Noise2D.Hash01(ix, iz, seed + 10);
-                return MakeSettlement(SettlementName(ix, iz), c, settlementRadius * size, settlementFalloff * size, false) ?? None;
+                var kind = KindFor(Noise2D.Hash01(ix, iz, seed + 14));
+                float size = (0.75f + 0.6f * Noise2D.Hash01(ix, iz, seed + 10)) * KindSize(kind);
+                var st = MakeSettlement(SettlementName(ix, iz), c, settlementRadius * size, settlementFalloff * size, false);
+                if (st == null) return None;
+                Name(st, kind, ix * 7349 + iz * 31337);
+                return st;
             });
             return ReferenceEquals(s, None) ? null : s;
         }
@@ -306,16 +339,128 @@ namespace VinoAge.World
             }
         }
 
-        static readonly string[] SylA = { "Ka", "Te", "Gu", "Sa", "Ma", "Ni", "Tsi", "Kve", "Ach", "Shi", "Do", "Lo", "Ru", "Ba", "Mtsa", "Khi" };
-        static readonly string[] SylB = { "ra", "khe", "na", "la", "ri", "gve", "nda", "dze", "kva", "mbe", "go", "shu", "va", "lis" };
-        static readonly string[] SylC = { "ni", "ti", "uri", "eli", "ani", "ubani", "ari", "ovi", "eti", "ula", "khevi", "kari" };
+        // ------------------------------------------------------------------ names
+        // Invented, Georgian-flavoured place names (not real towns).
+        static readonly string[] RootA = { "Tsi", "Ar", "Va", "Dze", "La", "Okro", "Mtsva", "Te", "Ghvi", "Kal", "Sa", "Ze",
+            "Akha", "Bo", "Cha", "Di", "Er", "Ia", "Jva", "Ki", "Lo", "Ma", "Na", "Ru", "Shi", "Ude", "Gve", "Pha" };
+        static readonly string[] RootB = { "nari", "daneli", "zeli", "lami", "gveti", "stani", "rani", "trisi", "nisi", "mani",
+            "rebi", "veli", "ltsi", "diani", "lvari", "tsani", "neti", "risi", "khevi", "kari", "uri", "ghala", "tsminda" };
+        static readonly string[] Keepers = { "Tamar", "Levan", "Nodar", "Eteri", "Zurab", "Manana", "Gela", "Ketevan", "Revaz",
+            "Lali", "Shota", "Medea", "Irakli", "Nana", "Otar", "Rusudan", "Badri", "Tsiala", "Giorgi", "Mzia", "Vakhtang", "Dali" };
+
+        static SettlementKind KindFor(float r) =>
+            r < 0.38f ? SettlementKind.Village :
+            r < 0.58f ? SettlementKind.Hamlet :
+            r < 0.70f ? SettlementKind.WineCellar :
+            r < 0.80f ? SettlementKind.Monastery :
+            r < 0.90f ? SettlementKind.Watchtower : SettlementKind.Outpost;
+
+        static float KindSize(SettlementKind k) =>
+            k == SettlementKind.Village ? 1.15f : k == SettlementKind.Hamlet || k == SettlementKind.Watchtower ? 0.7f : 0.9f;
 
         string SettlementName(int ix, int iz)
         {
-            int a = (int)(Noise2D.Hash01(ix, iz, seed + 11) * SylA.Length) % SylA.Length;
-            int b = (int)(Noise2D.Hash01(ix, iz, seed + 12) * SylB.Length) % SylB.Length;
-            int c = (int)(Noise2D.Hash01(ix, iz, seed + 13) * SylC.Length) % SylC.Length;
-            return SylA[a] + SylB[b] + SylC[c];
+            int a = (int)(Noise2D.Hash01(ix, iz, seed + 11) * RootA.Length) % RootA.Length;
+            int b = (int)(Noise2D.Hash01(ix, iz, seed + 12) * RootB.Length) % RootB.Length;
+            return RootA[a] + RootB[b];
+        }
+
+        void Name(Settlement st, SettlementKind kind, int hash)
+        {
+            st.kind = kind;
+            st.hash = hash ^ seed;
+            st.displayName = kind switch
+            {
+                SettlementKind.Hamlet => st.name + " Hamlet",
+                SettlementKind.Monastery => "Monastery of " + st.name,
+                SettlementKind.Watchtower => st.name + " Watchtower",
+                SettlementKind.WineCellar => "Old Marani of " + st.name,
+                SettlementKind.Outpost => st.name + " Outpost",
+                _ => st.name
+            };
+            int k = (int)(Noise2D.Hash01(hash, 5, seed + 15) * Keepers.Length) % Keepers.Length;
+            st.keeperName = Keepers[k];
+        }
+
+        public static string KindLabel(SettlementKind k) => k switch
+        {
+            SettlementKind.Town => "Town",
+            SettlementKind.WineCellar => "Wine cellar",
+            _ => k.ToString()
+        };
+
+        // ------------------------------------------------------------------ regions
+        static readonly string[] MountAdj = { "Thornspine", "Greyfang", "Ashen", "Cloudrest", "Ironcrown", "Eaglehold", "Frostvine", "Shadowstep" };
+        static readonly string[] MountNoun = { "Range", "Peaks", "Heights", "Crags" };
+        static readonly string[] LakeAdj = { "Mistwater", "Stillmere", "Silverglass", "Reedwater", "Moonlit", "Blackwine" };
+        static readonly string[] LakeNoun = { "Lake", "Mere", "Waters" };
+        static readonly string[] WoodAdj = { "Ashwood", "Duskleaf", "Oldroot", "Whisperpine", "Ravenwood", "Mossgate" };
+        static readonly string[] WoodNoun = { "Forest", "Woods", "Thicket" };
+        static readonly string[] LowAdj = { "Amber", "Saperavi", "Golden", "Crimson", "Sunlit", "Old Vine", "Harvest", "Rkatsiteli", "Honeyed", "Qvevri" };
+        static readonly string[] LowNoun = { "Vale", "Hills", "Fields", "Terraces", "Valley", "Downs" };
+
+        static string Pick(string[] arr, float r) => arr[Mathf.Min(arr.Length - 1, (int)(r * arr.Length))];
+
+        /// <summary>The named region containing a world position (nearest jittered region centre).</summary>
+        public Region RegionAt(float px, float pz)
+        {
+            float cell = regionScale * 0.8f;
+            int cx = Mathf.FloorToInt(px / cell), cz = Mathf.FloorToInt(pz / cell);
+            float best = float.MaxValue;
+            int bx = cx, bz = cz;
+            Vector2 bc = default;
+            for (int z = cz - 1; z <= cz + 1; z++)
+            for (int x = cx - 1; x <= cx + 1; x++)
+            {
+                var c = new Vector2((x + 0.15f + 0.7f * Noise2D.Hash01(x, z, seed + 21)) * cell,
+                    (z + 0.15f + 0.7f * Noise2D.Hash01(x, z, seed + 22)) * cell);
+                float d = (c - new Vector2(px, pz)).sqrMagnitude;
+                if (d < best) { best = d; bx = x; bz = z; bc = c; }
+            }
+            long key = ((long)bx << 32) ^ (uint)bz;
+            return regionCache.GetOrAdd(key, regionKey =>
+            {
+                RawValue(bc.x, bc.y, out float mask);
+                float h = NaturalHeight(bc.x, bc.y, out _);
+                float m = wet.Fbm(bc.x / moistureScale, bc.y / moistureScale, 3) * 0.5f + 0.5f;
+                float r1 = Noise2D.Hash01(bx, bz, seed + 23), r2 = Noise2D.Hash01(bx, bz, seed + 24);
+                var reg = new Region { center = bc };
+                if (mask > 0.45f) { reg.kind = RegionKind.Mountains; reg.name = Pick(MountAdj, r1) + " " + Pick(MountNoun, r2); }
+                else if (h < waterLevel) { reg.kind = RegionKind.Lake; reg.name = Pick(LakeAdj, r1) + " " + Pick(LakeNoun, r2); }
+                else if (m > 0.56f)
+                {
+                    reg.kind = RegionKind.Forest;
+                    var adj = Pick(WoodAdj, r1);
+                    var noun = Pick(WoodNoun, r2);
+                    if (adj.EndsWith("wood") && noun == "Woods") noun = "Forest"; // no "Ashwood Woods"
+                    reg.name = adj + " " + noun;
+                }
+                else { reg.kind = RegionKind.Lowland; reg.name = Pick(LowAdj, r1) + " " + Pick(LowNoun, r2); }
+                return reg;
+            });
+        }
+
+        /// <summary>The settlement whose grounds contain a position, or null.</summary>
+        public Settlement SettlementAt(float px, float pz)
+        {
+            var list = new List<Settlement>(4);
+            var p = new Vector2(px, pz);
+            SettlementsNear(p, p, list);
+            foreach (var st in list)
+                if ((st.center - p).sqrMagnitude < (st.radius + st.falloff) * (st.radius + st.falloff)) return st;
+            return null;
+        }
+
+        /// <summary>Settlements within range of a point, nearest first (teleport destinations, maps).</summary>
+        public List<Settlement> SettlementsWithin(Vector2 p, float range)
+        {
+            var list = new List<Settlement>();
+            SettlementsNear(p - Vector2.one * range, p + Vector2.one * range, list);
+            var unique = new List<Settlement>();
+            foreach (var st in list)
+                if (!unique.Contains(st) && (st.center - p).sqrMagnitude <= range * range) unique.Add(st);
+            unique.Sort((a, b) => (a.center - p).sqrMagnitude.CompareTo((b.center - p).sqrMagnitude));
+            return unique;
         }
 
         // ------------------------------------------------------------------ chunks

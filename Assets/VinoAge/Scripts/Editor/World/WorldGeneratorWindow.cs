@@ -190,6 +190,9 @@ namespace VinoAge.EditorTools
             GUI.EndClip();
             EditorGUILayout.LabelField(mapInfo, EditorStyles.miniLabel);
             EditorGUILayout.LabelField("Drag = pan · wheel = zoom · click = fly the Scene view there (north is up)", EditorStyles.miniLabel);
+            EditorGUILayout.HelpBox("Every settlement gets a Gatekeeper NPC (teleporter) at runtime. Vegetation and the " +
+                "Gatekeeper are prefabs in " + WorldPrefabs.PrefabDir + ": replace their contents, or set your own prefab " +
+                "on a vegetation layer below / on the World object's WorldPopulator.", MessageType.None);
         }
 
         void DrawBaked()
@@ -295,6 +298,28 @@ namespace VinoAge.EditorTools
         {
             var label = new GUIStyle(EditorStyles.miniBoldLabel) { normal = { textColor = Color.white } };
             var shadow = new GUIStyle(label) { normal = { textColor = new Color(0, 0, 0, 0.8f) } };
+            if (showNames && gen != null)
+            {
+                var regionStyle = new GUIStyle(EditorStyles.boldLabel)
+                {
+                    fontStyle = FontStyle.BoldAndItalic, fontSize = 13, alignment = TextAnchor.MiddleCenter,
+                    normal = { textColor = new Color(1f, 0.95f, 0.8f, 0.75f) }
+                };
+                var regionShadow = new GUIStyle(regionStyle) { normal = { textColor = new Color(0, 0, 0, 0.55f) } };
+                var seen = new HashSet<Vector2>();
+                for (int y = 0; y < 7; y++)
+                for (int x = 0; x < 7; x++)
+                {
+                    var w = mapTexCenter + new Vector2((x + 0.5f) / 7f - 0.5f, (y + 0.5f) / 7f - 0.5f) * mapTexSize;
+                    var reg = gen.RegionAt(w.x, w.y);
+                    if (!seen.Add(reg.center)) continue;
+                    var rp = WorldToMap(r, reg.center);
+                    if (rp.x < r.x || rp.y < r.y || rp.x > r.xMax || rp.y > r.yMax) continue;
+                    var rr = new Rect(rp.x - 90, rp.y - 10, 180, 20);
+                    GUI.Label(new Rect(rr.x + 1, rr.y + 1, rr.width, rr.height), reg.name.ToUpperInvariant(), regionShadow);
+                    GUI.Label(rr, reg.name.ToUpperInvariant(), regionStyle);
+                }
+            }
             foreach (var s in settlements)
             {
                 var p = WorldToMap(r, s.center);
@@ -303,9 +328,9 @@ namespace VinoAge.EditorTools
                 EditorGUI.DrawRect(new Rect(p.x - rad, p.y - rad, rad * 2, rad * 2), new Color(col.r, col.g, col.b, 0.35f));
                 EditorGUI.DrawRect(new Rect(p.x - 2, p.y - 2, 4, 4), col);
                 if (!showNames && !s.isSpawn) continue;
-                var text = s.isSpawn ? "★ Spawn" : s.name;
-                GUI.Label(new Rect(p.x + 5, p.y - 7, 140, 16), text, shadow);
-                GUI.Label(new Rect(p.x + 4, p.y - 8, 140, 16), text, label);
+                var text = s.isSpawn ? "★ " + s.displayName : s.displayName;
+                GUI.Label(new Rect(p.x + 5, p.y - 7, 200, 16), text, shadow);
+                GUI.Label(new Rect(p.x + 4, p.y - 8, 200, 16), text, label);
             }
             var sv = SceneView.lastActiveSceneView;
             if (sv != null && sv.camera != null)

@@ -27,13 +27,55 @@ namespace VinoAge.EditorTools
             {
                 var which = File.ReadAllText(RebuildFile).Trim();
                 File.Delete(RebuildFile);
+                if (which == "play")
+                {
+                    if (!Application.isPlaying)
+                    {
+                        UnityEditor.SceneManagement.EditorSceneManager.OpenScene(WorldTools.ScenePath(WorldTools.GetOrCreateDefault()));
+                        EditorApplication.isPlaying = true;
+                    }
+                    return;
+                }
+                if (which == "stop") { EditorApplication.isPlaying = false; return; }
                 if (which == "training") TrainingGroundsBuilder.Build();
                 else if (which == "world") WorldTools.BakeBuildAndPreview();
-                else LoginSceneBuilder.Build();
+                else if (which.StartsWith("tp ") && Application.isPlaying && VinoAge.World.WorldPopulator.Instance != null)
+                {
+                    // dev: "tp N" teleports to the Nth destination offered at the starting town
+                    var pop = VinoAge.World.WorldPopulator.Instance;
+                    var list = pop.Destinations(pop.streamer.Generator.Spawn);
+                    int n = Mathf.Clamp(int.Parse(which.Substring(3)), 0, list.Count - 1);
+                    pop.TeleportTo(list[n]);
+                    VinoAge.World.WorldPopulator.Arrival(list[n], out var a, out float arriveYaw);
+                    Debug.Log($"[VinoAge] Teleporting to {list[n].displayName} at {a} yaw {arriveYaw:0}");
+                }
+                else if (which == "near" && Application.isPlaying && VinoAge.World.WorldPopulator.Instance != null)
+                {
+                    // dev: stand 2 m in front of the gatekeeper of the settlement you're in (opens its menu)
+                    var pop = VinoAge.World.WorldPopulator.Instance;
+                    var cam = Camera.main.transform.position;
+                    var here = pop.streamer.Generator.SettlementAt(cam.x, cam.z);
+                    if (here != null)
+                    {
+                        VinoAge.World.WorldPopulator.Placement(here, out var npc, out var facing);
+                        var stand = npc + facing * 2f;
+                        var look = npc - stand;
+                        VinoAge.World.PlayerTeleport.To(pop, new Vector3(stand.x, 0, stand.y), Mathf.Atan2(look.x, look.y) * Mathf.Rad2Deg);
+                        Debug.Log("[VinoAge] Standing next to the gatekeeper of " + here.displayName);
+                    }
+                }
+                else if (!which.StartsWith("tp ") && which != "near") LoginSceneBuilder.Build();
             }
             if (!File.Exists(RequestFile)) return;
             var args = File.ReadAllText(RequestFile).Trim();
             File.Delete(RequestFile);
+            if (args == "main" && Camera.main != null)
+            {
+                // capture exactly what the player's camera sees (used after teleports in Play mode)
+                var e = Camera.main.transform.eulerAngles;
+                Capture(e.x, e.y, Camera.main.transform.position);
+                return;
+            }
             var parts = args.Split(' ');
             float pitch = parts.Length > 0 && float.TryParse(parts[0], out var p) ? p : 10f;
             float yaw = parts.Length > 1 && float.TryParse(parts[1], out var y) ? y : 0f;
