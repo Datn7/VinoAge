@@ -110,6 +110,12 @@ namespace VinoAge.World
             var normal = new Vector3(hl - hr, spacing, hd - hu).normalized;
             float slope = Mathf.Acos(Mathf.Clamp(normal.y, -1f, 1f)) * Mathf.Rad2Deg;
             if (slope > r.maxSlope) return;
+            if (c.clearings != null && r.collider)
+            {
+                float wx = origin.x + lx, wz = origin.z + lz;
+                foreach (var cl in c.clearings)
+                    if ((wx - cl.x) * (wx - cl.x) + (wz - cl.y) * (wz - cl.y) < cl.z * cl.z) return; // keep plazas open
+            }
 
             float moisture = c.Moisture01(Mathf.Clamp(Mathf.RoundToInt(sx), 0, c.resolution),
                 Mathf.Clamp(Mathf.RoundToInt(sz), 0, c.resolution));

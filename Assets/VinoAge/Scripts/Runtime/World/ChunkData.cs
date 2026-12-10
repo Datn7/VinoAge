@@ -19,6 +19,8 @@ namespace VinoAge.World
         public int stride;       // samples per row (res + 1 + 2*border)
         public float[] height01; // normalized 0..1
         public byte[] moisture;
+        /// <summary>Open plazas (world x, z, radius) where no trees, rocks or bushes grow.</summary>
+        public Vector3[] clearings;
 
         public float Height01(int lx, int lz) => height01[(lz + border) * stride + lx + border];
         public float Moisture01(int lx, int lz) => moisture[(lz + border) * stride + lx + border] / 255f;

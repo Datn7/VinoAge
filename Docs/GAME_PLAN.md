@@ -41,6 +41,7 @@ Client architecture: the client is **server-authoritative**. It sends only input
 | **0. Foundation** | Folder structure, placeholder art, **VR login scene** with an in-world keyboard, auth service interface (mock + HTTP) | ✅ in progress |
 | **0.5 Training Grounds** | Cube monsters (Lv 1–90), levels 1–95 with an XP curve, 3 professions with **controller-motion skills**, HUD and board, haptics, placeholder SFX | ✅ first pass |
 | **0.6 World terrain** | Terrain Generator tool, baked chunk streaming, 4 LODs, biomes, GPU-instanced vegetation, water, colliders near the player | ✅ first pass |
+| **0.10 Classic MMO systems** | Crowns, items & bag, 7-slot gear in 6 grades, enchanting (+3 safe, shatter risk), merchants, warehouse, potions & quick buttons, Wine Spirit shots, loot drops, kill quests, champions, raid bosses, social monsters, SP & skill trainer, priestess blessings, death XP penalty, sit/rest, targeting with con colours, system log, teleport fees, Scroll of Return | ✅ first pass |
 | **0.9 Hunting grounds** | Named monster zones in the wild, level rising with distance from town; wandering/aggressive monsters that fight back; player HP, death → respawn at nearest settlement; gatekeepers teleport to hunts | ✅ first pass |
 | **0.8 Places & travel** | Named settlements (villages, hamlets, monasteries, watchtowers, old marani, outposts) and regions; Gatekeeper NPCs teleport between them; "Entering ..." banners; prefab-replaceable vegetation + NPC | ✅ first pass |
 | **0.7 Endless open world** | Runtime-generated infinite world (regions, mountain ranges, rivers, lakes, named settlements with vineyard belts), horizon out to 3 km, live editing, interactive map, day/night | ✅ first pass |
@@ -127,6 +128,61 @@ There are two world modes. Pick one in the Terrain Generator window:
   - At 0 HP: "You have fallen", then a fade to the nearest settlement with full HP. There is no XP penalty yet.
 - **Gatekeepers** list up to 4 hunting grounds, at most one per 10-level bracket, sorted by level. You arrive just outside the ground's edge, facing it.
 - **Map:** the generator window draws hunting grounds as red rings with their name and level range.
+
+### Classic MMO systems (0.10)
+All of these are offline-first. The save lives in PlayerPrefs per account, under `vinoage.inventory.<user>`, and moves to the server in the online phase.
+
+- **Economy:**
+  - The currency is **Crowns**.
+  - Monsters drop a loot pouch on the ground; walk over it to pick it up. A pouch can hold crowns, trophies, potions, Wine Spirits, Scrolls of Return, and rarely enchant scrolls or gear.
+  - Champions drop about 5× more, and raid bosses drop a hoard.
+- **Gear:**
+  - There are 7 slots: weapon, helm, chest, gloves, boots, necklace and ring.
+  - There are 6 grades: Plain (1), Bronze (20), Iron (40), Silver (52), Golden (61) and Amber (76).
+  - Weapons match a profession: sword, staff or bow. Any other weapon gives only half its attack.
+- **Enchanting:** enchant scrolls are graded and come as weapon or armor scrolls. Enchanting is always safe up to +3. Beyond that it succeeds about 66% of the time, and a failure shatters the item into Wine Crystals. The maximum is +16.
+- **Stats:**
+  - Atk = level base × profession + weapon, multiplied by blessings.
+  - Def from armor soaks part of each hit.
+  - The necklace adds HP; the ring adds crit chance.
+  - Skill levels multiply damage, and Wine Spirits multiply it by 1.8. Each hit uses one Wine Spirit of the weapon's grade, and they can be toggled in Stats.
+- **Townsfolk per settlement:** gatekeeper, plus:
+
+  | Settlement | Townsfolk |
+  |---|---|
+  | Town | Merchant, Warehouse Keeper, Village Elder, Priestess, Skill Trainer |
+  | Village | Merchant, Warehouse Keeper, Village Elder |
+  | Monastery | Priestess, Skill Trainer, Village Elder |
+  | Wine cellar | Merchant, Warehouse Keeper |
+  | Hamlet | Merchant |
+  | Outpost and watchtower | Merchant, Village Elder |
+- **What townsfolk do:**
+  - **Merchant:** sells potions, scrolls, Wine Spirits and gear of your grade and the one below. Buys anything back at half price.
+  - **Warehouse Keeper:** storage, shared across all warehouses.
+  - **Village Elder:** kill quests from nearby hunting grounds that fit your level, at most 5 active. Rewards are XP, Crowns, SP and items, and you can claim them at any elder.
+  - **Priestess:** 5 blessings lasting 20 minutes each. Free up to level 40, paid after that.
+  - **Skill Trainer:** spend SP (1/8 of the XP you earn) to raise skill levels 1–10. Each level adds +10% power.
+- **Monsters:**
+  - About 5% are champions: gold aura, ×6 HP, ×5 XP.
+  - About one hunting ground in five is the lair of a named raid boss: red aura, ×30 HP, ×25 XP, respawns after 10 minutes, and is shown in the banner and the gatekeeper menu.
+  - Monsters of the same kind join a fight when one of them is hit.
+- **Player:**
+  - Dying from level 5 costs 4% of the current level's XP.
+  - Sitting triples regeneration.
+  - Gatekeepers charge Crowns from level 20.
+  - A Scroll of Return takes you to the nearest settlement.
+  - Point at a monster (right controller, or your view on desktop) to target it. The target panel shows a difficulty colour: grey / green / blue / white / yellow / orange / red.
+- **Controls:**
+
+  | Action | Controller | Keyboard |
+  |---|---|---|
+  | Menu | Y or left menu button | Tab or I |
+  | Healing Draught | X | H |
+  | Mana Draught | A | J |
+  | Sit / stand | B | Z |
+
+  The menu has tabs for Bag, Gear, Stats, Skills, Quests and Log. The HUD shows potions, Wine Spirits, Crowns, blessings and the last 3 system messages.
+- **Placeholders:** `NPC_Townsfolk.prefab` and `Loot_Bag.prefab` in `Prefabs/Placeholders/World/`.
 
 ### Replacing assets (prefabs)
 - **Vegetation:** each layer has a `prefab`, and placeholders live in `Prefabs/Placeholders/World/Veg_*.prefab`.

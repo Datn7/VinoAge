@@ -1213,3 +1213,5 @@ MonoBehaviour:
   respawnSeconds: 4
   labelHeight: 2.4
   hitColor: {r: 0.5, g: 1, b: 0.4, a: 1}
+  typeName: 
+  rank: 0

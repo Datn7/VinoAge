@@ -121,8 +121,9 @@ namespace VinoAge.EditorTools
                     foreach (var t in VinoAge.Gameplay.TrainingTarget.All) if (t.IsAlive) alive++;
                     Debug.Log($"[VinoAge] Status: Lv {pp.Level} HP {pp.Hp:0}/{pp.MaxHp:0} dead={pp.IsDead} pos {Camera.main.transform.position} monsters alive {alive}/{VinoAge.Gameplay.TrainingTarget.All.Count}");
                 }
+                else if (Application.isPlaying && DevHook(which)) { }
                 else if (which == "login") LoginSceneBuilder.Build();
-                else if (!which.StartsWith("tp ") && which != "near")
+                else if (!which.StartsWith("tp ") && which != "near" && !Application.isPlaying)
                     Debug.LogWarning("[VinoAge] Unknown rebuild request: " + which);
             }
             if (!File.Exists(RequestFile)) return;
@@ -180,5 +181,126 @@ namespace VinoAge.EditorTools
                 Object.DestroyImmediate(go);
             }
         }
-    }
+    
+        /// <summary>Play-mode test hooks for the RPG systems (menus, NPCs, loot, inventory).</summary>
+        static bool DevHook(string which)
+        {
+            var parts = which.Split(' ');
+            var inv = VinoAge.Gameplay.PlayerInventory.Instance;
+            var pop = VinoAge.World.WorldPopulator.Instance;
+            var cam = Camera.main != null ? Camera.main.transform.position : Vector3.zero;
+            switch (parts[0])
+            {
+                case "menu":
+                    if (VinoAge.Gameplay.PlayerMenu.Instance == null) return false;
+                    if (parts.Length > 1 && parts[1] == "close") VinoAge.Gameplay.PlayerMenu.Instance.Close();
+                    else VinoAge.Gameplay.PlayerMenu.Instance.Open(parts.Length > 1 ? int.Parse(parts[1]) : 0);
+                    Debug.Log("[VinoAge] Menu " + which);
+                    return true;
+                case "npc":
+                {
+                    // "npc Merchant": stand 2 m in front of that townsperson in this settlement (its menu opens)
+                    if (pop == null) return false;
+                    VinoAge.World.ServiceNPC best = null;
+                    foreach (var n in pop.Townsfolk)
+                        if (n.Role.ToString() == parts[1] && (best == null || (n.transform.position - cam).sqrMagnitude < (best.transform.position - cam).sqrMagnitude)) best = n;
+                    if (best == null) { Debug.Log("[VinoAge] No " + parts[1] + " nearby"); return true; }
+                    var at = best.transform.position + best.transform.forward * 2f;
+                    var look = best.transform.position - at;
+                    VinoAge.World.PlayerTeleport.To(pop, at, Mathf.Atan2(look.x, look.z) * Mathf.Rad2Deg);
+                    Debug.Log($"[VinoAge] Standing at {best.RoleTitle()} {best.PersonName} of {best.Home.displayName}");
+                    return true;
+                }
+                case "kill":
+                {
+                    VinoAge.Gameplay.TrainingTarget best = null;
+                    foreach (var t in VinoAge.Gameplay.TrainingTarget.All)
+                        if (t.IsAlive && (parts.Length < 2 || t.rank.ToString() == parts[1]) &&
+                            (best == null || (t.transform.position - cam).sqrMagnitude < (best.transform.position - cam).sqrMagnitude)) best = t;
+                    if (best == null) return true;
+                    Debug.Log($"[VinoAge] Killing {best.displayName} Lv {best.level} rank {best.rank}");
+                    best.TakeDamage(best.MaxHp * 10f, best.AimPoint);
+                    return true;
+                }
+                case "loot":
+                    foreach (var b in new System.Collections.Generic.List<VinoAge.World.LootBag>(VinoAge.World.LootBag.All))
+                        if ((b.transform.position - cam).magnitude < 60f) b.Collect();
+                    Debug.Log("[VinoAge] Looted");
+                    return true;
+                case "give":
+                    if (inv == null) return false;
+                    inv.Add(parts[1], parts.Length > 2 ? int.Parse(parts[2]) : 1);
+                    return true;
+                case "inv":
+                {
+                    if (inv == null) return false;
+                    var sb = new System.Text.StringBuilder($"[VinoAge] Inventory: {inv.Crowns} Cr, {inv.Sp} SP, Atk {VinoAge.Gameplay.PlayerProgress.Instance.Damage:0} Def {VinoAge.Gameplay.PlayerProgress.Instance.Defense:0} HP {VinoAge.Gameplay.PlayerProgress.Instance.MaxHp:0} | ");
+                    foreach (var it in inv.Items) sb.Append($"{it.id}x{it.count}+{it.enchant}; ");
+                    sb.Append("| equipped: ");
+                    for (int i = 0; i < VinoAge.Gameplay.PlayerInventory.SlotCount; i++)
+                    {
+                        var e = inv.Equipped((VinoAge.Gameplay.EquipSlot)i);
+                        if (e != null) sb.Append($"{e.id}+{e.enchant}; ");
+                    }
+                    sb.Append("| quests: ");
+                    foreach (var q in inv.Quests) sb.Append($"{q.title} {q.have}/{q.need}; ");
+                    sb.Append("| log: ");
+                    var log = VinoAge.Gameplay.SystemLog.Entries;
+                    for (int i = Mathf.Max(0, log.Count - 6); i < log.Count; i++) sb.Append(log[i].text + " / ");
+                    Debug.Log(sb.ToString());
+                    return true;
+                }
+                case "equipall":
+                    if (inv == null) return false;
+                    foreach (var it in new System.Collections.Generic.List<VinoAge.Gameplay.ItemStack>(inv.Items))
+                        if (it.Def.Equippable && inv.CanEquip(it.Def, out _)) inv.Equip(it);
+                    return true;
+                case "enchant":
+                {
+                    // "enchant e_armor_0": read that scroll on the first valid target
+                    if (inv == null) return false;
+                    var scroll = inv.Find(parts[1]);
+                    if (scroll == null) return true;
+                    var targets = inv.EnchantTargets(scroll.Def);
+                    if (targets.Count > 0) inv.Enchant(scroll, targets[0]);
+                    return true;
+                }
+                case "quest":
+                {
+                    if (pop == null || inv == null) return false;
+                    var st = pop.streamer.Generator.SettlementAt(cam.x, cam.z) ?? pop.streamer.Generator.Spawn;
+                    var offers = pop.QuestsFor(st, VinoAge.Gameplay.PlayerProgress.Instance.Level);
+                    if (offers.Count > 0) inv.Accept(offers[0]);
+                    Debug.Log($"[VinoAge] {offers.Count} quests offered at {st.displayName}");
+                    return true;
+                }
+                case "claim":
+                    if (inv == null) return false;
+                    foreach (var q in new System.Collections.Generic.List<VinoAge.Gameplay.QuestState>(inv.Quests)) if (q.Done) inv.Claim(q);
+                    return true;
+                case "bless":
+                    foreach (var b in VinoAge.Gameplay.PlayerBuffs.Blessings) VinoAge.Gameplay.PlayerBuffs.Instance.Apply(b, 1200f);
+                    return true;
+                case "reset":
+                    if (inv != null) inv.ResetAll();
+                    VinoAge.Gameplay.PlayerProgress.Instance.ResetProgress();
+                    return true;
+                case "boss":
+                {
+                    // teleport next to the nearest raid boss lair offered from spawn
+                    if (pop == null) return false;
+                    var gen = pop.streamer.Generator;
+                    foreach (var g in gen.HuntingGroundsWithin(gen.Spawn.center, 3000f))
+                        if (g.raidBoss != null)
+                        {
+                            pop.TeleportTo(g, gen.Spawn.center);
+                            Debug.Log($"[VinoAge] Lair of {g.raidBoss} at {g.name} ({g.LevelLabel})");
+                            break;
+                        }
+                    return true;
+                }
+            }
+            return false;
+        }
+}
 }

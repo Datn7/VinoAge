@@ -36,6 +36,8 @@ namespace VinoAge.World
         public int minLevel, maxLevel;
         public RegionKind terrain;
         public int hash;
+        /// <summary>Name of the raid boss lairing here, or null.</summary>
+        public string raidBoss;
 
         public string LevelLabel => minLevel == maxLevel ? $"Lv {minLevel}" : $"Lv {minLevel}–{maxLevel}";
         public override string ToString() => name;
@@ -530,6 +532,8 @@ namespace VinoAge.World
             "Crow's", "Thornback", "Forsaken", "Rotvine", "Tusker's", "Grimleaf", "Wolfsbane", "Blighted", "Shrieking",
             "Hollowvine", "Gravemoss", "Redfang", "Vinegar", "Murkroot", "Ironbark", "Dregs", "Ashgrape", "Blackthorn",
             "Wailing", "Cinder", "Bonevine", "Sallow", "Grimtusk", "Wildgrape", "Hag's" };
+        static readonly string[] BossEpithets = { "Vine-Devourer", "Rot-Mother", "Gravekeeper", "Thornking", "Wine-Drowned",
+            "Stoneheart", "Old Hunger", "Ashen Devi", "Grape-Thief", "Cellar Wyrm", "Hollow Crown", "Blight-Shepherd" };
         static readonly string[] HuntForest = { "Hollow", "Thicket", "Glade", "Den", "Grove", "Tangle" };
         static readonly string[] HuntMount = { "Ravine", "Crags", "Gorge", "Pass", "Scree", "Cliffs" };
         static readonly string[] HuntLow = { "Barrows", "Gully", "Ruins", "Wilds", "Burrows", "Old Press" };
@@ -580,13 +584,21 @@ namespace VinoAge.World
                 int s1 = (int)(Noise2D.Hash01(1, 2, seed + 46) * 997), s2 = (int)(Noise2D.Hash01(3, 4, seed + 47) * 997);
                 int adj = Mod(ix * 5 + iz * 11 + s1, HuntAdj.Length);
                 int noun = Mod(ix * 2 + iz * 3 + s2 + adj / 3, nouns.Length);
-                return new HuntingGround
+                var ground = new HuntingGround
                 {
                     name = HuntAdj[adj] + " " + nouns[noun],
                     center = c, radius = radius, terrain = region.kind,
                     minLevel = lvl, maxLevel = Mathf.Min(95, lvl + 4 + (lvl > 60 ? 2 : 0)),
                     hash = (ix * 92821 + iz * 68917) ^ seed
                 };
+                // roughly one ground in five (past the newbie fields) is the lair of a named raid boss
+                if (lvl >= 8 && Noise2D.Hash01(ix, iz, seed + 48) < 0.22f)
+                {
+                    int a = (int)(Noise2D.Hash01(ix, iz, seed + 49) * RootA.Length) % RootA.Length;
+                    int b = (int)(Noise2D.Hash01(ix, iz, seed + 50) * RootB.Length) % RootB.Length;
+                    ground.raidBoss = RootA[a] + RootB[b] + " the " + Pick(BossEpithets, Noise2D.Hash01(ix, iz, seed + 51));
+                }
+                return ground;
             });
             return ReferenceEquals(g, NoGround) ? null : g;
         }
@@ -631,6 +643,14 @@ namespace VinoAge.World
             float ox = cx * chunkSize, oz = cz * chunkSize;
             var near = new List<Settlement>(8);
             SettlementsNear(new Vector2(ox - spacing, oz - spacing), new Vector2(ox + chunkSize + spacing, oz + chunkSize + spacing), near);
+            var clear = new List<Vector3>();
+            foreach (var st in near)
+            {
+                float r = st.radius * 0.85f;
+                if (st.center.x + r < ox || st.center.x - r > ox + chunkSize || st.center.y + r < oz || st.center.y - r > oz + chunkSize) continue;
+                clear.Add(new Vector3(st.center.x, st.center.y, r));
+            }
+            c.clearings = clear.Count > 0 ? clear.ToArray() : null;
 
             for (int z = 0; z < stride; z++)
             for (int x = 0; x < stride; x++)

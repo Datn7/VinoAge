@@ -122,10 +122,12 @@ namespace VinoAge.World
             foreach (var dest in destinations)
             {
                 float km = (dest.center - here).magnitude / 1000f;
-                string label = $"{dest.displayName}  <size=65%><color=#B8946A>{EndlessGenerator.KindLabel(dest.kind)} · {km:0.0} km</color></size>";
+                long cost = populator.TeleportCost(here, dest.center);
+                string label = $"{dest.displayName}  <size=65%><color=#B8946A>{EndlessGenerator.KindLabel(dest.kind)} · {km:0.0} km · {CostLabel(cost)}</color></size>";
                 var btn = UIFactory.Button("Go " + dest.displayName, rt, new Vector2(0, y), new Vector2(680, 64),
                     populator.buttonSprite, label, 28);
-                btn.onClick.AddListener(() => populator.TeleportTo(dest));
+                btn.interactable = CanAfford(cost);
+                btn.onClick.AddListener(() => populator.TeleportTo(dest, here));
                 y += rowH;
             }
             if (destinations.Count == 0 && hunts.Count == 0)
@@ -139,9 +141,12 @@ namespace VinoAge.World
                 foreach (var g in hunts)
                 {
                     float km = (g.center - here).magnitude / 1000f;
-                    string label = $"{g.name}  <size=65%><color=#FF9A80>{g.LevelLabel}</color><color=#B8946A> · {km:0.0} km</color></size>";
+                    long cost = populator.TeleportCost(here, g.center);
+                    string boss = g.raidBoss != null ? " <color=#FF5A3C>(boss)</color>" : "";
+                    string label = $"{g.name}{boss}  <size=65%><color=#FF9A80>{g.LevelLabel}</color><color=#B8946A> · {km:0.0} km · {CostLabel(cost)}</color></size>";
                     var btn = UIFactory.Button("Hunt " + g.name, rt, new Vector2(0, y), new Vector2(680, 64),
                         populator.buttonSprite, label, 28);
+                    btn.interactable = CanAfford(cost);
                     btn.onClick.AddListener(() => populator.TeleportTo(g, here));
                     y += rowH;
                 }
@@ -151,6 +156,9 @@ namespace VinoAge.World
                 populator.closeButtonSprite != null ? populator.closeButtonSprite : populator.buttonSprite, "Farewell", 28);
             close.onClick.AddListener(() => { dismissed = true; CloseMenu(); });
         }
+
+        static string CostLabel(long cost) => cost <= 0 ? "free" : $"{cost:N0} Cr";
+        static bool CanAfford(long cost) => cost <= 0 || (VinoAge.Gameplay.PlayerInventory.Instance != null && VinoAge.Gameplay.PlayerInventory.Instance.Crowns >= cost);
 
         void OnDestroy() => CloseMenu();
     }

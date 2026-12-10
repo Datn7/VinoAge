@@ -409,6 +409,13 @@ namespace VinoAge.EditorTools
             go.AddComponent<QvevriMysticBehaviour>().enabled = false;
             go.AddComponent<ThornstalkerBehaviour>().enabled = false;
             go.AddComponent<PlayerHUD>();
+            go.AddComponent<PlayerBuffs>();
+            go.AddComponent<PlayerInventory>();
+            go.AddComponent<TargetSystem>();
+            var menu = go.AddComponent<PlayerMenu>();
+            menu.panelSprite = LoadSprite("ui_panel_frame");
+            menu.buttonSprite = LoadSprite("ui_button_secondary");
+            menu.altButtonSprite = LoadSprite("ui_button");
 
             var fxGo = new GameObject("Combat FX").AddComponent<CombatFx>();
             fxGo.particleMaterial = fx;

@@ -27,6 +27,13 @@ namespace VinoAge.Gameplay
         public bool Trigger { get; private set; }
         public bool TriggerDown { get; private set; }
         public bool TriggerUp { get; private set; }
+        /// <summary>A / X pressed this frame.</summary>
+        public bool PrimaryDown { get; private set; }
+        /// <summary>B / Y pressed this frame.</summary>
+        public bool SecondaryDown { get; private set; }
+        /// <summary>Menu button (left controller) pressed this frame.</summary>
+        public bool MenuDown { get; private set; }
+        bool primary, secondary, menu;
 
         // gesture state: a gesture fires once, then re-arms when the hand slows down
         bool gestureArmed = true;
@@ -61,6 +68,14 @@ namespace VinoAge.Gameplay
                 Trigger = false;
             TriggerDown = Trigger && !was;
             TriggerUp = !Trigger && was;
+
+            bool p = dev.isValid && dev.TryGetFeatureValue(CommonUsages.primaryButton, out bool pb) && pb;
+            bool s = dev.isValid && dev.TryGetFeatureValue(CommonUsages.secondaryButton, out bool sb) && sb;
+            bool m = dev.isValid && dev.TryGetFeatureValue(CommonUsages.menuButton, out bool mb) && mb;
+            PrimaryDown = p && !primary;
+            SecondaryDown = s && !secondary;
+            MenuDown = m && !menu;
+            primary = p; secondary = s; menu = m;
         }
 
         /// <summary>Debug/desktop: simulate the trigger.</summary>

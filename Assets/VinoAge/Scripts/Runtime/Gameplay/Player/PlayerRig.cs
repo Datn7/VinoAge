@@ -138,6 +138,10 @@ namespace VinoAge.Gameplay
         // ------------------------------------------------------------------ skills
         public bool IsUnlocked(SkillDef s) => Progress.Level >= s.unlockLevel;
 
+        /// <summary>The last skill cast (skill levels scale its hits for a few seconds).</summary>
+        public SkillDef LastSkill { get; private set; }
+        public float LastSkillTime { get; private set; } = -100f;
+
         public float CooldownRemaining(SkillDef s) =>
             cooldownUntil.TryGetValue(s.id, out var until) ? Mathf.Max(0, until - Time.time) : 0f;
 
@@ -156,6 +160,9 @@ namespace VinoAge.Gameplay
                 return false;
             }
             cooldownUntil[s.id] = Time.time + s.cooldown;
+            LastSkill = s;
+            LastSkillTime = Time.time;
+            if (Progress.IsSitting) Progress.SetSitting(false);
             return true;
         }
 

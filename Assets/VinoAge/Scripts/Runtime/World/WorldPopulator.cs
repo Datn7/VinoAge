@@ -36,6 +36,18 @@ namespace VinoAge.World
         public float huntSpawnDistance = 140f;
         public int monstersPerGroundMin = 5, monstersPerGroundMax = 9;
 
+        [Header("Townsfolk")]
+        [Tooltip("Visual only, like the gatekeeper. Renderers named Robe* are tinted per role.")]
+        public GameObject serviceNpcPrefab;
+
+        [Header("Loot & monsters")]
+        [Tooltip("What a drop looks like on the ground (visual only).")]
+        public GameObject lootBagPrefab;
+        [Range(0, 0.3f)] public float championChance = 0.05f;
+        public float raidBossRespawnSeconds = 600f;
+        [Tooltip("Teleports are free below this level.")]
+        public int freeTeleportLevel = 20;
+
         [Header("Location banners")]
         public bool showBanners = true;
 
@@ -44,6 +56,8 @@ namespace VinoAge.World
         readonly Dictionary<Settlement, TeleporterNPC> npcs = new Dictionary<Settlement, TeleporterNPC>();
         readonly List<Settlement> scratch = new List<Settlement>();
         readonly Dictionary<HuntingGround, List<GameObject>> hunts = new Dictionary<HuntingGround, List<GameObject>>();
+        readonly Dictionary<Settlement, List<ServiceNPC>> townsfolk = new Dictionary<Settlement, List<ServiceNPC>>();
+        static readonly Dictionary<int, float> bossDeadUntil = new Dictionary<int, float>();
         Transform huntRoot;
         PlayerProgress progress;
         float nextCheck;
@@ -73,6 +87,14 @@ namespace VinoAge.World
                 progress.Died += OnPlayerDied;
                 progress.Damaged += OnPlayerDamaged;
             }
+            TrainingTarget.AnyDied += OnMonsterDied;
+            PlayerInventory.ReturnRequested += ReturnToNearest;
+        }
+
+        void OnDisable()
+        {
+            TrainingTarget.AnyDied -= OnMonsterDied;
+            PlayerInventory.ReturnRequested -= ReturnToNearest;
         }
 
         Vector3 PlayerPosition()
@@ -99,7 +121,10 @@ namespace VinoAge.World
             scratch.Clear();
             scratch.AddRange(gen.SettlementsWithin(p, spawnRadius));
             foreach (var st in scratch)
+            {
                 if (!npcs.ContainsKey(st)) npcs[st] = SpawnGatekeeper(st);
+                if (!townsfolk.ContainsKey(st)) townsfolk[st] = SpawnTownsfolk(st);
+            }
             var remove = new List<Settlement>();
             foreach (var kv in npcs)
                 if (kv.Value == null || (kv.Key.center - p).magnitude > spawnRadius + 80f) remove.Add(kv.Key);
@@ -107,6 +132,9 @@ namespace VinoAge.World
             {
                 if (npcs[st] != null) Destroy(npcs[st].gameObject);
                 npcs.Remove(st);
+                if (townsfolk.TryGetValue(st, out var folk))
+                    foreach (var f in folk) if (f != null) Destroy(f.gameObject);
+                townsfolk.Remove(st);
             }
 
             RefreshHunts(gen, p);
@@ -119,7 +147,8 @@ namespace VinoAge.World
             if (key == currentPlace) return;
             currentPlace = key;
             if (here != null) banner.Show(here.displayName, $"{EndlessGenerator.KindLabel(here.kind)} · {region.name}");
-            else if (hunt != null) banner.Show(hunt.name, $"Hunting ground · {hunt.LevelLabel}", HuntColor);
+            else if (hunt != null)
+                banner.Show(hunt.name, $"Hunting ground · {hunt.LevelLabel}" + (hunt.raidBoss != null ? $" · <color=#FF5A3C>Raid boss: {hunt.raidBoss}</color>" : ""), HuntColor);
             else banner.Show(region.name, RegionLabel(region.kind));
         }
 
@@ -214,13 +243,27 @@ namespace VinoAge.World
                 int lo = Mathf.Max(g.minLevel, type.minLevel), hi = Mathf.Min(g.maxLevel, type.maxLevel);
                 if (hi < lo) { lo = g.minLevel; hi = g.maxLevel; }
                 int level = lo + rng.Next(hi - lo + 1);
-                list.Add(SpawnMonster(type, level, pos, (float)rng.NextDouble() * 360f, g.radius + 25f));
+                int rank = Random.value < championChance ? 1 : 0; // champions re-roll every visit
+                list.Add(SpawnMonster(type, level, pos, (float)rng.NextDouble() * 360f, g.radius + 25f, rank));
+            }
+            if (g.raidBoss != null && !(bossDeadUntil.TryGetValue(g.hash, out float until) && Time.time < until))
+            {
+                var pos = new Vector3(g.center.x, 0, g.center.y);
+                if (Walkable(pos))
+                {
+                    var boss = SpawnMonster(chosen[0], Mathf.Min(95, g.maxLevel + 3), pos, (float)rng.NextDouble() * 360f, g.radius, 2, g.raidBoss);
+                    boss.GetComponent<TrainingTarget>().respawnSeconds = raidBossRespawnSeconds;
+                    var bossHome = g.hash;
+                    boss.GetComponent<TrainingTarget>().Died += () => bossDeadUntil[bossHome] = Time.time + raidBossRespawnSeconds;
+                    list.Add(boss);
+                }
             }
             return list;
         }
 
-        GameObject SpawnMonster(MonsterType type, int level, Vector3 pos, float yaw, float leash)
+        GameObject SpawnMonster(MonsterType type, int level, Vector3 pos, float yaw, float leash, int rank = 0, string bossName = null)
         {
+            float rankScale = rank == 2 ? 2.2f : rank == 1 ? 1.25f : 1f;
             if (streamer.TryGetHeight(pos, out float h)) pos.y = h;
             var root = new GameObject($"{type.name} (Lv {level})");
             root.transform.SetParent(huntRoot, false);
@@ -235,7 +278,7 @@ namespace VinoAge.World
                 vis.transform.localPosition = Vector3.up;
             }
             vis.name = "Visual";
-            vis.transform.localScale *= Mathf.Max(0.05f, type.scale);
+            vis.transform.localScale *= Mathf.Max(0.05f, type.scale) * rankScale;
             if (vis.GetComponentInChildren<Collider>() == null)
             {
                 // hit box from the model's bounds
@@ -253,15 +296,157 @@ namespace VinoAge.World
             }
 
             var target = root.AddComponent<TrainingTarget>();
-            target.Configure(type.name, level, type.hpMultiplier, type.xpMultiplier, type.labelHeight * type.scale,
-                type.hitColor, type.aggressive);
+            float hpMult = type.hpMultiplier * (rank == 2 ? 30f : rank == 1 ? 6f : 1f);
+            float xpMult = type.xpMultiplier * (rank == 2 ? 25f : rank == 1 ? 5f : 1f);
+            target.Configure(bossName ?? type.name, level, hpMult, xpMult, type.labelHeight * type.scale * rankScale,
+                type.hitColor, type.aggressive || rank > 0, rank, type.name);
+            if (rank > 0) root.AddComponent<RankAura>().Init(rank, type.labelHeight * type.scale * rankScale);
             var ai = root.AddComponent<MonsterAI>();
             ai.groundHeight = p => streamer.TryGetHeight(p, out float y) ? (true, y) : (false, 0f);
             ai.walkable = Walkable;
-            ai.attackRange = Mathf.Clamp(1.5f * type.scale, 1.4f, 4f);
-            ai.aggroRange = 8f + 2f * type.scale;
-            ai.Init(pos, leash, type.aggressive, type.moveSpeed);
+            ai.attackRange = Mathf.Clamp(1.5f * type.scale * rankScale, 1.4f, 5f);
+            ai.aggroRange = 8f + 2f * type.scale * rankScale;
+            ai.Init(pos, leash, type.aggressive || rank > 0, type.moveSpeed);
             return root;
+        }
+
+        // ------------------------------------------------------------------ loot, bosses, return
+        void OnMonsterDied(TrainingTarget t)
+        {
+            if (t == null || t.GetComponent<MonsterAI>() == null) return; // world monsters only
+            var drops = LootTable.Roll(t);
+            var at = t.transform.position + Vector3.up * 0.05f;
+            LootBag.Spawn(lootBagPrefab, at, drops, t.rank > 0);
+            if (t.rank == 2)
+            {
+                SystemLog.Add($"<color=#FF5A3C>{t.displayName} has been slain!</color>");
+                if (banner != null) banner.Show($"{t.displayName} has fallen", "The raid boss is slain. Its hoard lies on the ground.", HuntColor);
+            }
+            else if (t.rank == 1) SystemLog.Add($"<color=#FFC84B>Champion {t.displayName} defeated.</color>");
+        }
+
+        Settlement NearestSettlement(Vector2 p)
+        {
+            var gen = Gen;
+            if (gen == null) return null;
+            var near = gen.SettlementsWithin(p, 4000f);
+            return near.Count > 0 ? near[0] : gen.Spawn;
+        }
+
+        void ReturnToNearest()
+        {
+            var p3 = PlayerPosition();
+            var home = NearestSettlement(new Vector2(p3.x, p3.z));
+            if (home == null) return;
+            if (banner != null) banner.Show(home.displayName, "Scroll of Return");
+            TeleportTo(home);
+        }
+
+        // ------------------------------------------------------------------ townsfolk
+        static NpcRole[] RolesFor(SettlementKind k) => k switch
+        {
+            SettlementKind.Town => new[] { NpcRole.Merchant, NpcRole.Warehouse, NpcRole.Elder, NpcRole.Priestess, NpcRole.Trainer },
+            SettlementKind.Village => new[] { NpcRole.Merchant, NpcRole.Warehouse, NpcRole.Elder },
+            SettlementKind.Monastery => new[] { NpcRole.Priestess, NpcRole.Trainer, NpcRole.Elder },
+            SettlementKind.WineCellar => new[] { NpcRole.Merchant, NpcRole.Warehouse },
+            SettlementKind.Hamlet => new[] { NpcRole.Merchant },
+            _ => new[] { NpcRole.Merchant, NpcRole.Elder }
+        };
+
+        static readonly Color[] RoleColors =
+        {
+            new Color(0.55f, 0.38f, 0.12f), new Color(0.25f, 0.3f, 0.35f), new Color(0.2f, 0.35f, 0.2f),
+            new Color(0.85f, 0.85f, 0.9f), new Color(0.15f, 0.2f, 0.45f)
+        };
+
+        /// <summary>Where a settlement's townsfolk number <paramref name="index"/> stands, around the plaza.</summary>
+        public static void ServicePlacement(Settlement st, int index, out Vector2 at, out Vector2 facing)
+        {
+            float angle = Noise2D.Hash01(st.hash, 3, 99) * Mathf.PI * 2f + (index + 1) * 1.05f;
+            var dir = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+            at = st.center + dir * Mathf.Min(9f, st.radius * 0.35f);
+            facing = -dir;
+        }
+
+        List<ServiceNPC> SpawnTownsfolk(Settlement st)
+        {
+            var list = new List<ServiceNPC>();
+            var roles = RolesFor(st.kind);
+            var prefab = serviceNpcPrefab != null ? serviceNpcPrefab : gatekeeperPrefab;
+            for (int i = 0; i < roles.Length; i++)
+            {
+                ServicePlacement(st, i, out var xz, out var facing);
+                var pos = new Vector3(xz.x, 0, xz.y);
+                if (streamer.TryGetHeight(pos, out float h)) pos.y = h;
+                var root = new GameObject($"{ServiceNPC.RoleTitle(roles[i])} ({st.displayName})");
+                root.transform.SetParent(transform, false);
+                root.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(new Vector3(facing.x, 0, facing.y)));
+                if (prefab != null)
+                {
+                    var visual = Instantiate(prefab, root.transform, false);
+                    visual.name = "Visual";
+                    foreach (var l in visual.GetComponentsInChildren<Light>()) Destroy(l); // lights are for gatekeepers only
+                    var mpb = new MaterialPropertyBlock();
+                    foreach (var r in visual.GetComponentsInChildren<Renderer>())
+                    {
+                        if (!r.name.StartsWith("Robe")) continue;
+                        r.GetPropertyBlock(mpb);
+                        mpb.SetColor("_BaseColor", RoleColors[(int)roles[i]]);
+                        r.SetPropertyBlock(mpb);
+                    }
+                }
+                var col = root.AddComponent<CapsuleCollider>();
+                col.radius = 0.4f;
+                col.height = 1.9f;
+                col.center = new Vector3(0, 0.95f, 0);
+                var npc = root.AddComponent<ServiceNPC>();
+                npc.Init(this, st, roles[i]);
+                list.Add(npc);
+            }
+            return list;
+        }
+
+        public IEnumerable<ServiceNPC> Townsfolk
+        {
+            get { foreach (var l in townsfolk.Values) foreach (var n in l) if (n != null) yield return n; }
+        }
+
+        /// <summary>Kill quests an elder offers: monsters of nearby hunting grounds that suit the player's level.</summary>
+        public List<QuestState> QuestsFor(Settlement st, int playerLevel)
+        {
+            var result = new List<QuestState>();
+            var gen = Gen;
+            var settings = streamer.settings;
+            if (gen == null || settings == null) return result;
+            var grounds = gen.HuntingGroundsWithin(st.center, 3500f);
+            var fitting = grounds.FindAll(g => g.maxLevel >= playerLevel - 6 && g.minLevel <= playerLevel + 4);
+            if (fitting.Count == 0) fitting = grounds.GetRange(0, Mathf.Min(3, grounds.Count));
+            string[] titles = { "Cull the {0}s", "Trouble at {1}", "{0} Hunt", "Clear {1}", "The {0} Problem" };
+            foreach (var g in fitting)
+            {
+                if (result.Count >= 4) break;
+                foreach (var type in TypesFor(g, settings.monsters))
+                {
+                    if (result.Count >= 4) break;
+                    int h = Mathf.Abs(g.hash ^ type.name.GetHashCode());
+                    int need = 8 + h % 8;
+                    int avg = (g.minLevel + g.maxLevel) / 2;
+                    long xp = (long)(need * LevelTable.MonsterXp(avg) * 1.3f);
+                    int grade = ItemDatabase.GradeForLevel(avg);
+                    result.Add(new QuestState
+                    {
+                        id = $"{g.hash}:{type.name}",
+                        title = string.Format(titles[h % titles.Length], type.name, g.name),
+                        monsterType = type.name, ground = g.name, giver = st.displayName,
+                        minLevel = g.minLevel, need = need, xp = xp,
+                        crowns = (long)(need * (10f + 2.2f * Mathf.Pow(avg, 1.5f)) * 1.2f),
+                        sp = xp / 6,
+                        rewardItem = need >= 13 ? ItemDatabase.ArmorScrollId(grade) : ItemDatabase.HealingDraught,
+                        rewardCount = need >= 13 ? 1 : 5
+                    });
+                }
+            }
+            return result;
         }
 
         // ------------------------------------------------------------------ player damage & death
@@ -420,8 +605,33 @@ namespace VinoAge.World
             yaw = Mathf.Atan2(look.x, look.y) * Mathf.Rad2Deg;
         }
 
+        /// <summary>Crowns a gatekeeper asks (free for young adventurers).</summary>
+        public long TeleportCost(Vector2 from, Vector2 to)
+        {
+            var p = PlayerProgress.Instance;
+            int lv = p != null ? p.Level : 1;
+            if (lv < freeTeleportLevel) return 0;
+            float km = (to - from).magnitude / 1000f;
+            return (long)Mathf.Round((60f + km * 140f) * (1f + lv / 30f) / 10f) * 10;
+        }
+
+        bool PayFor(Vector2 from, Vector2 to)
+        {
+            long cost = TeleportCost(from, to);
+            if (cost <= 0) return true;
+            var inv = PlayerInventory.Instance;
+            if (inv == null || !inv.SpendCrowns(cost))
+            {
+                SystemLog.Add("<color=#FF7A6A>Not enough Crowns for that journey.</color>");
+                return false;
+            }
+            SystemLog.Add($"Paid {cost:N0} Crowns to the gatekeeper.");
+            return true;
+        }
+
         public void TeleportTo(HuntingGround dest, Vector2 from)
         {
+            if (!PayFor(from, dest.center)) return;
             foreach (var n in npcs.Values) if (n != null) n.CloseMenu();
             HuntArrival(dest, from, xz => Walkable(new Vector3(xz.x, 0, xz.y)), out var point, out float yaw);
             PlayerTeleport.To(this, new Vector3(point.x, 0, point.y), yaw, () =>
@@ -429,6 +639,12 @@ namespace VinoAge.World
                 nextCheck = 0;
                 Refresh(); // monsters appear before the fade-in
             });
+        }
+
+        public void TeleportTo(Settlement dest, Vector2 from)
+        {
+            if (!PayFor(from, dest.center)) return;
+            TeleportTo(dest);
         }
 
         public void TeleportTo(Settlement dest)

@@ -39,6 +39,12 @@ namespace VinoAge.Gameplay
 
         public bool IsHunting => state == State.Chase;
 
+        /// <summary>Monsters of the same kind nearby join a fight (social monsters).</summary>
+        public float socialRange = 12f;
+        static readonly System.Collections.Generic.List<MonsterAI> all = new System.Collections.Generic.List<MonsterAI>();
+        void OnEnable() => all.Add(this);
+        void OnDisable() => all.Remove(this);
+
         void Awake()
         {
             target = GetComponent<TrainingTarget>();
@@ -61,7 +67,18 @@ namespace VinoAge.Gameplay
 
         void OnDamaged(float amount)
         {
-            if (state != State.Return) state = State.Chase; // anything fights back
+            if (state == State.Return) return;
+            bool wasChasing = state == State.Chase;
+            state = State.Chase; // anything fights back
+            if (wasChasing || target.rank == 2) return;
+            foreach (var other in all)
+            {
+                if (other == this || other.state == State.Chase || other.state == State.Return || !other.target.IsAlive) continue;
+                if (other.target.typeName != target.typeName) continue;
+                if ((other.transform.position - transform.position).sqrMagnitude > socialRange * socialRange) continue;
+                other.state = State.Chase;
+                CombatFx.Text("!", other.target.AimPoint + Vector3.up * 0.9f, new Color(1f, 0.6f, 0.3f), 80, 0.7f, 0.3f);
+            }
         }
 
         void OnRespawning()
@@ -144,8 +161,9 @@ namespace VinoAge.Gameplay
             }
             if (!target.IsAlive || progress == null || progress.IsDead || rig == null) yield break;
             if (Flat(rig.FeetPosition - transform.position).magnitude > attackRange * 1.25f) yield break;
-            progress.TakeDamage(LevelTable.MonsterDamage(target.level, progress.Level) * Random.Range(0.85f, 1.15f),
-                target.displayName);
+            float rankMult = target.rank == 2 ? 2.2f : target.rank == 1 ? 1.4f : 1f;
+            progress.TakeDamage(LevelTable.MonsterDamage(target.level, progress.Level) * rankMult * Random.Range(0.85f, 1.15f),
+                target.displayName, target.level);
             CombatFx.Sound("hit", rig.Head.position, 0.6f);
         }
 

@@ -423,6 +423,8 @@ namespace VinoAge.EditorTools
                 pop.panelSprite = LoginSceneBuilder.LoadSprite("ui_panel_frame");
                 pop.buttonSprite = LoginSceneBuilder.LoadSprite("ui_button_secondary");
                 pop.closeButtonSprite = LoginSceneBuilder.LoadSprite("ui_button");
+                pop.serviceNpcPrefab = WorldPrefabs.GetOrCreateTownsfolk();
+                pop.lootBagPrefab = WorldPrefabs.GetOrCreateLootBag();
             }
 
             if (s.mode == WorldMode.Endless)

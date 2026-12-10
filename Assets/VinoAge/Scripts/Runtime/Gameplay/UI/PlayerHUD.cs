@@ -22,6 +22,7 @@ namespace VinoAge.Gameplay
         TMP_Text levelText, hpText, mpText, xpText;
         RectTransform hpFill, mpFill, xpFill;
         readonly TMP_Text[] skillTexts = new TMP_Text[3];
+        TMP_Text itemsText, buffsText, logText;
 
         void Start()
         {
@@ -39,7 +40,7 @@ namespace VinoAge.Gameplay
             var canvas = go.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.WorldSpace;
             var rt = (RectTransform)panel;
-            rt.sizeDelta = new Vector2(560, 300);
+            rt.sizeDelta = new Vector2(560, 452);
             rt.localScale = Vector3.one * 0.0008f;
 
             var bg = go.AddComponent<Image>();
@@ -54,6 +55,11 @@ namespace VinoAge.Gameplay
             for (int i = 0; i < 3; i++)
                 skillTexts[i] = UIFactory.Text("Skill " + i, rt, new Vector2(0, 200 + i * 30), new Vector2(520, 30), "",
                     24, UITheme.Text, TextAlignmentOptions.MidlineLeft);
+            itemsText = UIFactory.Text("Items", rt, new Vector2(0, 294), new Vector2(520, 30), "", 22, UITheme.Text, TextAlignmentOptions.MidlineLeft);
+            buffsText = UIFactory.Text("Buffs", rt, new Vector2(0, 324), new Vector2(520, 30), "", 20, UITheme.Text, TextAlignmentOptions.MidlineLeft);
+            logText = UIFactory.Text("Log", rt, new Vector2(0, 356), new Vector2(520, 92), "", 18, UITheme.Text, TextAlignmentOptions.TopLeft);
+            logText.textWrappingMode = TextWrappingModes.NoWrap;
+            foreach (var t in new[] { itemsText, buffsText, logText }) t.richText = true;
         }
 
         static (RectTransform, TMP_Text) Bar(RectTransform parent, float y, Color color)
@@ -99,7 +105,35 @@ namespace VinoAge.Gameplay
             panel.rotation = Quaternion.LookRotation(panel.position - rig.Head.position);
 
             var def = ProfessionDatabase.Get(progress.Profession);
-            levelText.text = $"Lv {progress.Level}  <size=70%><color=#EDE3D1>{def.name}</color></size>";
+            levelText.text = $"Lv {progress.Level}  <size=70%><color=#EDE3D1>{def.name}</color></size>" +
+                             (progress.IsSitting ? "  <size=60%><color=#8CEB8C>resting</color></size>" : "");
+            var inv = PlayerInventory.Instance;
+            if (inv != null)
+            {
+                string Cd(float c) => c > 0 ? $"<color=#9A918A>{c:0}s</color>" : "";
+                int shots = inv.WeaponGrade >= 0 ? inv.CountOf(ItemDatabase.ShotId(inv.WeaponGrade)) : 0;
+                itemsText.text = $"<color=#FF8A8A>HP pot {inv.CountOf(ItemDatabase.HealingDraught)}</color>{Cd(inv.HpPotionCooldown)}  " +
+                                 $"<color=#8AB0FF>MP pot {inv.CountOf(ItemDatabase.ManaDraught)}</color>{Cd(inv.MpPotionCooldown)}  " +
+                                 $"<color={(inv.AutoShots && shots > 0 ? "#F5CC7A" : "#6E6660")}>Spirits {shots}</color>  " +
+                                 $"<color=#F5CC7A>{inv.Crowns:N0} Cr</color>";
+            }
+            var buffs = PlayerBuffs.Instance;
+            if (buffs != null)
+            {
+                var sb = new System.Text.StringBuilder();
+                foreach (var a in buffs.All)
+                    sb.Append($"<color=#{ColorUtility.ToHtmlStringRGB(a.def.color)}>{a.def.name}</color> {Mathf.CeilToInt(a.Remaining / 60f)}m  ");
+                buffsText.text = sb.ToString();
+            }
+            var log = SystemLog.Entries;
+            var lines = new System.Text.StringBuilder();
+            for (int i = Mathf.Max(0, log.Count - 3); i < log.Count; i++)
+            {
+                float age = Time.time - log[i].time;
+                if (age > 12f) continue;
+                lines.Append(log[i].text).Append('\n');
+            }
+            logText.text = lines.ToString();
             SetFill(hpFill, progress.Hp / progress.MaxHp);
             hpText.text = $"HP {progress.Hp:0} / {progress.MaxHp:0}";
             SetFill(mpFill, progress.Mp / progress.MaxMp);

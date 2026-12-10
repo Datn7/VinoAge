@@ -265,6 +265,60 @@ namespace VinoAge.EditorTools
             return root;
         }
 
+        public const string TownsfolkPath = PrefabDir + "/NPC_Townsfolk.prefab";
+        public const string LootBagPath = PrefabDir + "/Loot_Bag.prefab";
+
+        /// <summary>Merchant / elder / priestess... built from primitives. "Robe*" renderers are tinted per role.</summary>
+        public static GameObject GetOrCreateTownsfolk()
+        {
+            var existing = AssetDatabase.LoadAssetAtPath<GameObject>(TownsfolkPath);
+            if (existing != null) return existing;
+            Directory.CreateDirectory(PrefabDir);
+            var robe = Lit("M_NPC_Robe", new Color(0.45f, 0.08f, 0.12f), null, Vector2.one, 0f, 0.15f);
+            var trim = Lit("M_NPC_Trim", new Color(0.85f, 0.66f, 0.3f), null, Vector2.one, 0.6f, 0.5f);
+            var skin = Lit("M_NPC_Skin", new Color(0.82f, 0.62f, 0.5f), null, Vector2.one, 0f, 0.3f);
+            var hair = Lit("M_NPC_Hair", new Color(0.18f, 0.12f, 0.08f), null, Vector2.one, 0f, 0.2f);
+            var cloth = Lit("M_NPC_Cloth", new Color(0.82f, 0.78f, 0.68f), null, Vector2.one, 0f, 0.1f);
+
+            var root = new GameObject("NPC_Townsfolk");
+            var t = root.transform;
+            Prim(PrimitiveType.Cylinder, "Robe Skirt", t, new Vector3(0, 0.42f, 0), new Vector3(0.56f, 0.42f, 0.56f), robe);
+            Prim(PrimitiveType.Capsule, "Robe Body", t, new Vector3(0, 1.05f, 0), new Vector3(0.46f, 0.4f, 0.38f), robe);
+            Prim(PrimitiveType.Cube, "Apron", t, new Vector3(0, 0.75f, 0.2f), new Vector3(0.36f, 0.6f, 0.03f), cloth);
+            Prim(PrimitiveType.Cylinder, "Belt", t, new Vector3(0, 0.9f, 0), new Vector3(0.43f, 0.03f, 0.4f), trim);
+            Prim(PrimitiveType.Sphere, "Head", t, new Vector3(0, 1.56f, 0), new Vector3(0.23f, 0.26f, 0.23f), skin);
+            Prim(PrimitiveType.Sphere, "Hair", t, new Vector3(0, 1.62f, -0.03f), new Vector3(0.25f, 0.22f, 0.25f), hair);
+            Prim(PrimitiveType.Capsule, "Robe Arm L", t, new Vector3(-0.28f, 1.08f, 0.04f), new Vector3(0.13f, 0.27f, 0.13f), robe)
+                .transform.localRotation = Quaternion.Euler(10, 0, 10);
+            Prim(PrimitiveType.Capsule, "Robe Arm R", t, new Vector3(0.28f, 1.08f, 0.04f), new Vector3(0.13f, 0.27f, 0.13f), robe)
+                .transform.localRotation = Quaternion.Euler(10, 0, -10);
+            foreach (var c in root.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
+            var prefab = PrefabUtility.SaveAsPrefabAsset(root, TownsfolkPath);
+            Object.DestroyImmediate(root);
+            return prefab;
+        }
+
+        /// <summary>A small coin pouch for monster drops.</summary>
+        public static GameObject GetOrCreateLootBag()
+        {
+            var existing = AssetDatabase.LoadAssetAtPath<GameObject>(LootBagPath);
+            if (existing != null) return existing;
+            Directory.CreateDirectory(PrefabDir);
+            var leather = Lit("M_Loot_Leather", new Color(0.45f, 0.28f, 0.14f), null, Vector2.one, 0f, 0.25f);
+            var gold = Lit("M_Loot_Gold", new Color(1f, 0.78f, 0.3f), null, Vector2.one, 0.9f, 0.7f, new Color(0.6f, 0.4f, 0.1f));
+            var root = new GameObject("Loot_Bag");
+            var t = root.transform;
+            Prim(PrimitiveType.Sphere, "Pouch", t, new Vector3(0, 0.12f, 0), new Vector3(0.26f, 0.24f, 0.26f), leather);
+            Prim(PrimitiveType.Cylinder, "Neck", t, new Vector3(0, 0.26f, 0), new Vector3(0.12f, 0.04f, 0.12f), leather);
+            Prim(PrimitiveType.Cylinder, "Tie", t, new Vector3(0, 0.25f, 0), new Vector3(0.14f, 0.012f, 0.14f), gold);
+            Prim(PrimitiveType.Cylinder, "Coin", t, new Vector3(0.16f, 0.02f, 0.05f), new Vector3(0.08f, 0.008f, 0.08f), gold);
+            Prim(PrimitiveType.Cylinder, "Coin 2", t, new Vector3(-0.12f, 0.02f, 0.12f), new Vector3(0.08f, 0.008f, 0.08f), gold);
+            foreach (var c in root.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
+            var prefab = PrefabUtility.SaveAsPrefabAsset(root, LootBagPath);
+            Object.DestroyImmediate(root);
+            return prefab;
+        }
+
         [MenuItem("VinoAge/World/Create Placeholder Prefabs", priority = 34)]
         static void CreateAll()
         {
@@ -272,6 +326,8 @@ namespace VinoAge.EditorTools
             WorldTools.EnsureMaterials(s);
             EnsureVegetationPrefabs(s);
             EnsureMonsters(s);
+            GetOrCreateTownsfolk();
+            GetOrCreateLootBag();
             Selection.activeObject = GetOrCreateGatekeeper();
             EditorGUIUtility.PingObject(Selection.activeObject);
         }

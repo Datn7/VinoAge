@@ -821,6 +821,8 @@ MonoBehaviour:
   respawnSeconds: 4
   labelHeight: 5.7
   hitColor: {r: 1, g: 0.4, b: 0.5, a: 1}
+  typeName: 
+  rank: 0
 --- !u!1 &5846780087215770317
 GameObject:
   m_ObjectHideFlags: 0

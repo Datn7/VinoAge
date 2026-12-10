@@ -22,12 +22,22 @@ namespace VinoAge.Gameplay
         public float Hp { get; private set; }
         public float Mp { get; private set; }
 
-        public float MaxHp => LevelTable.PlayerMaxHp(Level);
+        public float MaxHp => (LevelTable.PlayerMaxHp(Level) + (PlayerInventory.Instance != null ? PlayerInventory.Instance.BonusHp : 0f))
+                              * (PlayerBuffs.Instance != null ? PlayerBuffs.Instance.MaxHp : 1f);
         public float MaxMp => LevelTable.PlayerMaxMp(Level) * ProfessionDatabase.Get(Profession).mpMultiplier;
         public long XpToNext => LevelTable.XpToNext(Level);
         public bool IsMaxLevel => Level >= LevelTable.MaxLevel;
         public float XpFraction => IsMaxLevel ? 1f : (float)Xp / XpToNext;
-        public float Damage => LevelTable.PlayerBaseDamage(Level) * ProfessionDatabase.Get(Profession).damageMultiplier;
+        /// <summary>Attack: level base × profession, plus the weapon, times blessings.</summary>
+        public float Damage => (LevelTable.PlayerBaseDamage(Level) * ProfessionDatabase.Get(Profession).damageMultiplier
+                                + (PlayerInventory.Instance != null ? PlayerInventory.Instance.WeaponAttack : 0f))
+                               * (PlayerBuffs.Instance != null ? PlayerBuffs.Instance.Attack : 1f);
+        public float Defense => (PlayerInventory.Instance != null ? PlayerInventory.Instance.Defense : 0f)
+                                * (PlayerBuffs.Instance != null ? PlayerBuffs.Instance.Defense : 1f);
+
+        /// <summary>Resting: triple regeneration, cancelled by moving, attacking or being hit.</summary>
+        public bool IsSitting { get; private set; }
+        Vector3 sitPosition;
 
         public event Action Changed;
         public event Action<int> LeveledUp;
@@ -66,14 +76,24 @@ namespace VinoAge.Gameplay
         {
             if (IsDead) return;
             bool changed = false;
+            if (IsSitting && PlayerRig.Instance != null)
+            {
+                var d = PlayerRig.Instance.FeetPosition - sitPosition;
+                d.y = 0;
+                if (d.magnitude > 0.5f) SetSitting(false);
+            }
+            float rest = IsSitting ? 3f : 1f;
+            if (Hp > MaxHp) { Hp = MaxHp; changed = true; }
+            if (Mp > MaxMp) { Mp = MaxMp; changed = true; }
             if (Mp < MaxMp)
             {
-                Mp = Mathf.Min(MaxMp, Mp + mpRegenPerSecond * (1f + Level * 0.05f) * Time.deltaTime);
+                float buff = PlayerBuffs.Instance != null ? PlayerBuffs.Instance.MpRegen : 1f;
+                Mp = Mathf.Min(MaxMp, Mp + mpRegenPerSecond * (1f + Level * 0.05f) * buff * rest * Time.deltaTime);
                 changed = true;
             }
-            if (Hp < MaxHp && Time.time - LastDamageTime > hpRegenDelay)
+            if (Hp < MaxHp && Time.time - LastDamageTime > (IsSitting ? hpRegenDelay * 0.5f : hpRegenDelay))
             {
-                Hp = Mathf.Min(MaxHp, Hp + MaxHp * hpRegenRate * Time.deltaTime);
+                Hp = Mathf.Min(MaxHp, Hp + MaxHp * hpRegenRate * rest * Time.deltaTime);
                 changed = true;
             }
             if (changed) Changed?.Invoke();
@@ -81,16 +101,60 @@ namespace VinoAge.Gameplay
 
         public bool InCombat => Time.time - LastDamageTime < hpRegenDelay;
 
-        public void TakeDamage(float amount, string attacker = null)
+        public void SetSitting(bool sit)
+        {
+            if (IsDead || sit == IsSitting) return;
+            IsSitting = sit;
+            if (sit && PlayerRig.Instance != null) sitPosition = PlayerRig.Instance.FeetPosition;
+            SystemLog.Add(sit ? "You sit down to rest." : "You stand up.");
+            Changed?.Invoke();
+        }
+
+        public void Heal(float amount)
+        {
+            if (IsDead) return;
+            Hp = Mathf.Min(MaxHp, Hp + amount);
+            Changed?.Invoke();
+        }
+
+        public void RestoreMp(float amount)
+        {
+            Mp = Mathf.Min(MaxMp, Mp + amount);
+            Changed?.Invoke();
+        }
+
+        /// <summary>Armor soaks part of a hit; the stronger the attacker, the less it soaks.</summary>
+        public float Mitigate(float amount, int attackerLevel)
+        {
+            float def = Defense;
+            return amount * (1f - def / (def + 30f + 3.5f * Mathf.Max(1, attackerLevel)));
+        }
+
+        public void TakeDamage(float amount, string attacker = null, int attackerLevel = 0)
         {
             if (IsDead || amount <= 0) return;
-            amount = Mathf.Round(amount);
+            if (attackerLevel > 0) amount = Mitigate(amount, attackerLevel);
+            if (IsSitting) SetSitting(false);
+            amount = Mathf.Max(1f, Mathf.Round(amount));
             Hp = Mathf.Max(0, Hp - amount);
             LastDamageTime = Time.time;
             Damaged?.Invoke(amount, attacker);
             Changed?.Invoke();
             if (Hp > 0) return;
             IsDead = true;
+            IsSitting = false;
+            // death penalty: a slice of the current level's XP (never drops a level)
+            if (Level >= 5 && !IsMaxLevel)
+            {
+                long loss = Math.Min(Xp, (long)(XpToNext * 0.04f));
+                if (loss > 0)
+                {
+                    Xp -= loss;
+                    SystemLog.Add($"<color=#FF7A6A>You have died and lost {loss:N0} XP.</color>");
+                    Save();
+                }
+            }
+            else SystemLog.Add("<color=#FF7A6A>You have died.</color> (No XP is lost below level 5.)");
             Died?.Invoke();
         }
 
