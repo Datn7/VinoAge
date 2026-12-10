@@ -82,3 +82,9 @@ crashlytics-build.properties
 PreloadSigningAlias.cs
 
 /[Aa]ssets/_[Dd]irty/[Tt]emporary
+# Backend build output and local dev database
+/Server/**/bin/
+/Server/**/obj/
+/Server/**/*.db
+/Server/**/*.db-shm
+/Server/**/*.db-wal
