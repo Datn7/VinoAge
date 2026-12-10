@@ -1,0 +1,217 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b1a88040d4b16ea44b5582b436de599c, type: 3}
+  m_Name: Kakheti_WorldSettings
+  m_EditorClassIdentifier: Assembly-CSharp::VinoAge.World.WorldSettings
+  worldId: Kakheti
+  seed: 1337
+  chunksX: 16
+  chunksZ: 16
+  chunkSize: 64
+  chunkResolution: 32
+  heightScale: 140
+  continentScale: 700
+  mountainScale: 260
+  mountainStrength: 0.55
+  hillScale: 90
+  hillStrength: 0.08
+  detailStrength: 0.008
+  warpStrength: 60
+  borderMountains: 0.7
+  borderWidth: 0.12
+  heightCurve:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 0
+      value: 0
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 0.35
+      value: 0.2
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 0.7
+      value: 0.55
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 1
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
+  erosion: 1
+  erosionDroplets: 70000
+  erosionStrength: 0.3
+  depositStrength: 0.3
+  waterLevel: 0.14
+  moistureScale: 420
+  flattenZones:
+  - name: Spawn Plaza
+    center: {x: 512, y: 512}
+    radius: 45
+    falloff: 40
+    height: 0.3
+  - name: Vineyard Village
+    center: {x: 307.2, y: 634.88}
+    radius: 60
+    falloff: 50
+    height: 0.26
+  underwater: {r: 0.3, g: 0.27, b: 0.2, a: 1}
+  shore: {r: 0.76, g: 0.68, b: 0.48, a: 1}
+  meadow: {r: 0.36, g: 0.52, b: 0.2, a: 1}
+  vineyard: {r: 0.55, g: 0.52, b: 0.24, a: 1}
+  forest: {r: 0.18, g: 0.33, b: 0.14, a: 1}
+  highland: {r: 0.45, g: 0.42, b: 0.4, a: 1}
+  cliff: {r: 0.36, g: 0.33, b: 0.32, a: 1}
+  snow: {r: 0.92, g: 0.93, b: 0.96, a: 1}
+  snowLine: 0.78
+  highlandLine: 0.5
+  cliffSlope: 38
+  colorNoise: 0.08
+  vegetation:
+  - name: Pines
+    enabled: 1
+    shape: 0
+    customMesh: {fileID: 0}
+    density: 160
+    biomes: 24
+    heightRange: {x: 0.18, y: 0.8}
+    maxSlope: 32
+    scaleRange: {x: 0.8, y: 1.4}
+    alignToNormal: 0
+    drawDistance: 200
+    rows: 0
+    rowSpacing: 3.2
+    plantSpacing: 1.6
+    collider: 1
+    colliderRadius: 0.35
+    colliderHeight: 5
+  - name: Oaks
+    enabled: 1
+    shape: 1
+    customMesh: {fileID: 0}
+    density: 45
+    biomes: 10
+    heightRange: {x: 0.15, y: 0.55}
+    maxSlope: 25
+    scaleRange: {x: 0.9, y: 1.5}
+    alignToNormal: 0
+    drawDistance: 200
+    rows: 0
+    rowSpacing: 3.2
+    plantSpacing: 1.6
+    collider: 1
+    colliderRadius: 0.4
+    colliderHeight: 4
+  - name: Grapevines
+    enabled: 1
+    shape: 5
+    customMesh: {fileID: 0}
+    density: 1
+    biomes: 4
+    heightRange: {x: 0.15, y: 0.45}
+    maxSlope: 18
+    scaleRange: {x: 0.9, y: 1.1}
+    alignToNormal: 0
+    drawDistance: 120
+    rows: 1
+    rowSpacing: 3.2
+    plantSpacing: 1.6
+    collider: 0
+    colliderRadius: 0.3
+    colliderHeight: 4
+  - name: Bushes
+    enabled: 1
+    shape: 2
+    customMesh: {fileID: 0}
+    density: 120
+    biomes: 11
+    heightRange: {x: 0.14, y: 0.6}
+    maxSlope: 35
+    scaleRange: {x: 0.6, y: 1.3}
+    alignToNormal: 0
+    drawDistance: 120
+    rows: 0
+    rowSpacing: 3.2
+    plantSpacing: 1.6
+    collider: 0
+    colliderRadius: 0.3
+    colliderHeight: 4
+  - name: Rocks
+    enabled: 1
+    shape: 3
+    customMesh: {fileID: 0}
+    density: 70
+    biomes: 50
+    heightRange: {x: 0.1, y: 1}
+    maxSlope: 60
+    scaleRange: {x: 0.5, y: 2.2}
+    alignToNormal: 0.6
+    drawDistance: 150
+    rows: 0
+    rowSpacing: 3.2
+    plantSpacing: 1.6
+    collider: 1
+    colliderRadius: 0.6
+    colliderHeight: 1.2
+  - name: Grass
+    enabled: 1
+    shape: 4
+    customMesh: {fileID: 0}
+    density: 2600
+    biomes: 14
+    heightRange: {x: 0.14, y: 0.6}
+    maxSlope: 30
+    scaleRange: {x: 0.7, y: 1.3}
+    alignToNormal: 0.8
+    drawDistance: 35
+    rows: 0
+    rowSpacing: 3.2
+    plantSpacing: 1.6
+    collider: 0
+    colliderRadius: 0.3
+    colliderHeight: 4
+  loadRadius: 320
+  unloadPadding: 64
+  lodDistances:
+  - 80
+  - 160
+  - 250
+  colliderRadius: 96
+  maxMeshUploadsPerFrame: 3
+  maxConcurrentLoads: 4
+  terrainCastsShadows: 0
+  terrainMaterial: {fileID: 2100000, guid: d8ad5ae31c6274b42856eb742a494c2f, type: 2}
+  vegetationMaterial: {fileID: 2100000, guid: 9a7042e4822ea7045a5bd4fa3637b5b6, type: 2}
+  waterMaterial: {fileID: 2100000, guid: b20e5d0f1b71c224ebe25ade50e00ecc, type: 2}

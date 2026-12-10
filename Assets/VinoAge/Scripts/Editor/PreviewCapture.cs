@@ -28,6 +28,7 @@ namespace VinoAge.EditorTools
                 var which = File.ReadAllText(RebuildFile).Trim();
                 File.Delete(RebuildFile);
                 if (which == "training") TrainingGroundsBuilder.Build();
+                else if (which == "world") WorldTools.BakeBuildAndPreview();
                 else LoginSceneBuilder.Build();
             }
             if (!File.Exists(RequestFile)) return;
@@ -36,19 +37,23 @@ namespace VinoAge.EditorTools
             var parts = args.Split(' ');
             float pitch = parts.Length > 0 && float.TryParse(parts[0], out var p) ? p : 10f;
             float yaw = parts.Length > 1 && float.TryParse(parts[1], out var y) ? y : 0f;
-            Capture(pitch, yaw);
+            var pos = new Vector3(0, 1.6f, 0);
+            if (parts.Length >= 5 && float.TryParse(parts[2], out var px) && float.TryParse(parts[3], out var py) &&
+                float.TryParse(parts[4], out var pz)) pos = new Vector3(px, py, pz);
+            Capture(pitch, yaw, pos);
         }
 
         [MenuItem("VinoAge/Capture Player-Eye Preview", priority = 20)]
-        static void CaptureMenu() => Capture(10f, 0f);
+        static void CaptureMenu() => Capture(10f, 0f, new Vector3(0, 1.6f, 0));
 
-        static void Capture(float pitch, float yaw)
+        static void Capture(float pitch, float yaw, Vector3 pos)
         {
             var go = new GameObject("PreviewCam") { hideFlags = HideFlags.HideAndDontSave };
             try
             {
                 var cam = go.AddComponent<Camera>();
-                cam.transform.SetPositionAndRotation(new Vector3(0, 1.6f, 0), Quaternion.Euler(pitch, yaw, 0));
+                cam.transform.SetPositionAndRotation(pos, Quaternion.Euler(pitch, yaw, 0));
+                cam.farClipPlane = 3000f;
                 cam.fieldOfView = 90f;
                 cam.nearClipPlane = 0.05f;
                 cam.clearFlags = CameraClearFlags.Skybox;
