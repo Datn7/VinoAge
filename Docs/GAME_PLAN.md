@@ -39,12 +39,20 @@ Client architecture: the client is **server-authoritative**. It sends only input
 | Phase | Deliverable | Status |
 |---|---|---|
 | **0. Foundation** | Folder structure, placeholder art, **VR login scene** with an in-world keyboard, auth service interface (mock + HTTP) | ✅ in progress |
+| **0.5 Training Grounds** | Cube monsters (Lv 1–90), levels 1–95 with an XP curve, 3 professions with **controller-motion skills**, HUD and board, haptics, placeholder SFX | ✅ first pass |
 | 1. Accounts | ASP.NET backend (register/login/JWT), server list, **character select and creation** scene (race, class, appearance) | |
 | 2. Offline core | Locomotion presets, player stats, melee and spell combat, target lock, mob AI, loot, wrist UI, inventory | |
 | 3. Online | NGO dedicated server, player sync, server-authoritative combat, chat, zone handoff | |
 | 4. MMO systems | Parties, clans, quests, NPC shops, crafting, enchanting, gear grades | |
 | 5. PvP and endgame | Karma PvP, raid bosses, castle sieges, arena | |
 | 6. Ship | Content, optimization, Meta Horizon Store submission | |
+
+## 4b. Professions (first pass, tune in `ProfessionDatabase.cs` / `LevelTable.cs`)
+| Profession | Lv 1 | Lv 5 | Lv 15 |
+|---|---|---|---|
+| **Vinewarden** (sword) | Blade Strike: swing through a target; damage scales with swing speed | Crimson Arc: fast sideways slash hits a cone in front | Earthsplitter: fast downward chop sends a shockwave line forward |
+| **Qvevri Mystic** (staff) | Wine Bolt: push a hand forward | Grape Nova: slam both hands down for an area blast | Crimson Meteor: raise both hands to drop a meteor where you look |
+| **Thornstalker** (bow) | Thorn Arrow: hold the trigger near the bow, draw back, release | Piercing Shot: hold a full draw for 1 s | Rain of Thorns: shoot straight up to rain arrows ahead |
 
 ## 5. Project layout
 ```

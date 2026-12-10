@@ -23,20 +23,20 @@ namespace VinoAge.EditorTools
     /// </summary>
     public static class LoginSceneBuilder
     {
-        const string Root = "Assets/VinoAge";
-        const string ArtDir = Root + "/Art/Generated";
-        const string MatDir = Root + "/Materials";
-        const string PrefabDir = Root + "/Prefabs/Placeholders";
-        const string ScenePath = Root + "/Scenes/Login.unity";
+        internal const string Root = "Assets/VinoAge";
+        internal const string ArtDir = Root + "/Art/Generated";
+        internal const string MatDir = Root + "/Materials";
+        internal const string PrefabDir = Root + "/Prefabs/Placeholders";
+        internal const string ScenePath = Root + "/Scenes/Login.unity";
 
-        static readonly string[] XrRigCandidates =
+        internal static readonly string[] XrRigCandidates =
         {
             "Assets/VRTemplateAssets/Prefabs/Setup/Complete XR Origin Set Up Variant.prefab",
             "Assets/Samples/XR Interaction Toolkit/3.5.1/Starter Assets/Prefabs/XR Origin (XR Rig).prefab",
         };
 
         // 9-slice borders (pixels) for the generated UI sprites
-        static readonly Dictionary<string, int> SpriteBorders = new Dictionary<string, int>
+        internal static readonly Dictionary<string, int> SpriteBorders = new Dictionary<string, int>
         {
             { "ui_panel_frame", 48 }, { "ui_button", 24 }, { "ui_button_secondary", 24 },
             { "ui_input_field", 16 }, { "ui_key", 20 }, { "ui_toggle_bg", 14 },
@@ -67,14 +67,14 @@ namespace VinoAge.EditorTools
         }
 
         // ------------------------------------------------------------------ assets
-        static void EnsureFolders()
+        internal static void EnsureFolders()
         {
             foreach (var dir in new[] { MatDir, PrefabDir, Path.GetDirectoryName(ScenePath) })
                 Directory.CreateDirectory(dir);
             AssetDatabase.Refresh();
         }
 
-        static void ConfigureTextureImports()
+        internal static void ConfigureTextureImports()
         {
             foreach (var kv in SpriteBorders)
             {
@@ -110,22 +110,22 @@ namespace VinoAge.EditorTools
             });
         }
 
-        static void Configure(string path, System.Action<TextureImporter> apply)
+        internal static void Configure(string path, System.Action<TextureImporter> apply)
         {
             if (AssetImporter.GetAtPath(path) is not TextureImporter ti) return;
             apply(ti);
             ti.SaveAndReimport();
         }
 
-        static Sprite LoadSprite(string name) => AssetDatabase.LoadAssetAtPath<Sprite>($"{ArtDir}/{name}.png");
-        static Texture2D LoadTex(string name) => AssetDatabase.LoadAssetAtPath<Texture2D>($"{ArtDir}/{name}.png");
+        internal static Sprite LoadSprite(string name) => AssetDatabase.LoadAssetAtPath<Sprite>($"{ArtDir}/{name}.png");
+        internal static Texture2D LoadTex(string name) => AssetDatabase.LoadAssetAtPath<Texture2D>($"{ArtDir}/{name}.png");
 
-        class Mats
+        internal class Mats
         {
             public Material ground, stone, darkMetal, crystal, fire, sky;
         }
 
-        static Mats CreateMaterials()
+        internal static Mats CreateMaterials()
         {
             var m = new Mats
             {
@@ -146,7 +146,7 @@ namespace VinoAge.EditorTools
             return m;
         }
 
-        static Material Lit(string name, Color color, Texture2D tex, Vector2 tiling, float metallic = 0f,
+        internal static Material Lit(string name, Color color, Texture2D tex, Vector2 tiling, float metallic = 0f,
             float smooth = 0.2f, Color? emission = null)
         {
             var mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
@@ -168,7 +168,7 @@ namespace VinoAge.EditorTools
             return SaveMat(mat, name);
         }
 
-        static Material ParticleAdditive(string name, Texture2D tex)
+        internal static Material ParticleAdditive(string name, Texture2D tex)
         {
             var mat = new Material(Shader.Find("Universal Render Pipeline/Particles/Unlit"));
             mat.SetTexture("_BaseMap", tex);
@@ -184,7 +184,7 @@ namespace VinoAge.EditorTools
             return SaveMat(mat, name);
         }
 
-        static Material SaveMat(Material mat, string name)
+        internal static Material SaveMat(Material mat, string name)
         {
             var path = $"{MatDir}/{name}.mat";
             var existing = AssetDatabase.LoadAssetAtPath<Material>(path);
@@ -202,7 +202,7 @@ namespace VinoAge.EditorTools
         }
 
         // ------------------------------------------------------------------ environment
-        static void SetupLighting(Mats m)
+        internal static void SetupLighting(Mats m)
         {
             RenderSettings.skybox = m.sky;
             RenderSettings.ambientMode = AmbientMode.Trilight;
@@ -223,7 +223,7 @@ namespace VinoAge.EditorTools
             RenderSettings.sun = moon;
         }
 
-        static void BuildEnvironment(Mats m)
+        internal static void BuildEnvironment(Mats m)
         {
             var env = new GameObject("Environment").transform;
 
@@ -256,7 +256,7 @@ namespace VinoAge.EditorTools
             Place(altar, env, new Vector3(0, 0, 9.5f));
         }
 
-        static GameObject MakePillar(Mats m)
+        internal static GameObject MakePillar(Mats m)
         {
             var root = new GameObject("Pillar");
             Prim(PrimitiveType.Cube, "Base", root.transform, new Vector3(0, 0.15f, 0), new Vector3(1.0f, 0.3f, 1.0f), m.stone);
@@ -265,7 +265,7 @@ namespace VinoAge.EditorTools
             return root;
         }
 
-        static GameObject MakeBrazier(Mats m)
+        internal static GameObject MakeBrazier(Mats m)
         {
             var root = new GameObject("Brazier");
             Prim(PrimitiveType.Cylinder, "Stand", root.transform, new Vector3(0, 0.5f, 0), new Vector3(0.14f, 0.5f, 0.14f), m.darkMetal);
@@ -314,7 +314,7 @@ namespace VinoAge.EditorTools
             return root;
         }
 
-        static GameObject MakeAltar(Mats m)
+        internal static GameObject MakeAltar(Mats m)
         {
             var root = new GameObject("Altar");
             Prim(PrimitiveType.Cube, "Base", root.transform, new Vector3(0, 0.5f, 0), new Vector3(2.4f, 1f, 2.4f), m.stone);
@@ -337,7 +337,7 @@ namespace VinoAge.EditorTools
             return root;
         }
 
-        static GameObject Prim(PrimitiveType type, string name, Transform parent, Vector3 pos, Vector3 scale, Material mat)
+        internal static GameObject Prim(PrimitiveType type, string name, Transform parent, Vector3 pos, Vector3 scale, Material mat)
         {
             var go = GameObject.CreatePrimitive(type);
             go.name = name;
@@ -348,14 +348,14 @@ namespace VinoAge.EditorTools
             return go;
         }
 
-        static GameObject SavePrefab(GameObject temp, string name)
+        internal static GameObject SavePrefab(GameObject temp, string name)
         {
             var prefab = PrefabUtility.SaveAsPrefabAsset(temp, $"{PrefabDir}/{name}.prefab");
             Object.DestroyImmediate(temp);
             return prefab;
         }
 
-        static GameObject Place(GameObject prefab, Transform parent, Vector3 pos)
+        internal static GameObject Place(GameObject prefab, Transform parent, Vector3 pos)
         {
             var go = (GameObject)PrefabUtility.InstantiatePrefab(prefab, parent);
             go.transform.localPosition = pos;
@@ -363,7 +363,7 @@ namespace VinoAge.EditorTools
         }
 
         // ------------------------------------------------------------------ XR
-        static void SetupXR()
+        internal static void SetupXR()
         {
             var rigPath = XrRigCandidates.FirstOrDefault(p => AssetDatabase.LoadAssetAtPath<GameObject>(p) != null);
             if (rigPath == null)
@@ -387,7 +387,7 @@ namespace VinoAge.EditorTools
         }
 
         // ------------------------------------------------------------------ UI
-        static void BuildLoginUI()
+        internal static void BuildLoginUI()
         {
             var panelSprite = LoadSprite("ui_panel_frame");
             var buttonSprite = LoadSprite("ui_button");
@@ -485,6 +485,7 @@ namespace VinoAge.EditorTools
             Set(so, "backButton", back);
             Set(so, "statusText", status);
             Set(so, "keyboard", keyboard);
+            so.FindProperty("nextScene").stringValue = "TrainingGrounds";
             var arr = so.FindProperty("worldCanvases");
             arr.arraySize = 2;
             arr.GetArrayElementAtIndex(0).objectReferenceValue = canvas;
@@ -492,18 +493,18 @@ namespace VinoAge.EditorTools
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        static void Title(Transform parent, string text, Sprite divider)
+        internal static void Title(Transform parent, string text, Sprite divider)
         {
             UIFactory.Text("Title", parent, new Vector2(0, 38), new Vector2(620, 60), text, 46, UITheme.Gold,
                 TextAlignmentOptions.Center, FontStyles.Bold);
             UIFactory.Image("Divider", parent, new Vector2(0, 100), new Vector2(480, 24), divider);
         }
 
-        static void Label(Transform parent, string text, float y) =>
+        internal static void Label(Transform parent, string text, float y) =>
             UIFactory.Text(text + " Label", parent, new Vector2(0, y), new Vector2(560, 34), text, 25, UITheme.GoldDim,
                 TextAlignmentOptions.MidlineLeft);
 
-        static Canvas WorldCanvas(string name, Vector3 pos, Quaternion rot, Vector2 size, float scale)
+        internal static Canvas WorldCanvas(string name, Vector3 pos, Quaternion rot, Vector2 size, float scale)
         {
             var go = new GameObject(name, typeof(RectTransform));
             go.layer = 5;
@@ -520,14 +521,14 @@ namespace VinoAge.EditorTools
             return canvas;
         }
 
-        static void Set(SerializedObject so, string prop, Object value)
+        internal static void Set(SerializedObject so, string prop, Object value)
         {
             var p = so.FindProperty(prop);
             if (p == null) { Debug.LogError($"[VinoAge] Missing property {prop}"); return; }
             p.objectReferenceValue = value;
         }
 
-        static void AddSceneToBuildSettingsFirst(string path)
+        internal static void AddSceneToBuildSettingsFirst(string path)
         {
             var list = EditorBuildSettings.scenes.Where(s => s.path != path).ToList();
             list.Insert(0, new EditorBuildSettingsScene(path, true));

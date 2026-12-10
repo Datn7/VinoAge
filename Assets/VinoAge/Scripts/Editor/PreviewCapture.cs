@@ -7,7 +7,7 @@ namespace VinoAge.EditorTools
     /// <summary>
     /// VinoAge > Capture Player-Eye Preview: renders the open scene from a standing player's
     /// eye position (0, 1.6, 0) to Temp/vinoage_preview.png. Also triggered by creating
-    /// Temp/vinoage_capture.request; Temp/vinoage_rebuild.request rebuilds the Login scene.
+    /// Temp/vinoage_capture.request; Temp/vinoage_rebuild.request rebuilds a scene (content "training" = Training Grounds, else Login).
     /// </summary>
     [InitializeOnLoad]
     static class PreviewCapture
@@ -25,8 +25,10 @@ namespace VinoAge.EditorTools
             nextCheck = EditorApplication.timeSinceStartup + 1.0;
             if (File.Exists(RebuildFile))
             {
+                var which = File.ReadAllText(RebuildFile).Trim();
                 File.Delete(RebuildFile);
-                LoginSceneBuilder.Build();
+                if (which == "training") TrainingGroundsBuilder.Build();
+                else LoginSceneBuilder.Build();
             }
             if (!File.Exists(RequestFile)) return;
             var args = File.ReadAllText(RequestFile).Trim();
