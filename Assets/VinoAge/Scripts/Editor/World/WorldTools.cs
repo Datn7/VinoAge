@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using Unity.XR.CoreUtils;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -15,6 +17,7 @@ namespace VinoAge.EditorTools
         public const string DefaultSettingsPath = "Assets/VinoAge/World/Kakheti/Kakheti_WorldSettings.asset";
         const string MatDir = "Assets/VinoAge/Materials/World";
         const string PreviewRootName = "World Preview (editor only, not saved)";
+        public const string LiveRootName = "World Live Preview (editor only, not saved)";
 
         // ------------------------------------------------------------------ settings & materials
         public static WorldSettings GetOrCreateDefault()
@@ -80,8 +83,10 @@ namespace VinoAge.EditorTools
         {
             try
             {
-                return WorldGenerator.Generate(s, (msg, p) =>
+                var f = WorldGenerator.Generate(s, (msg, p) =>
                     EditorUtility.DisplayProgressBar("VinoAge Terrain", msg, p));
+                EditorUtility.SetDirty(s); // zones store their resolved heights
+                return f;
             }
             finally
             {
@@ -130,6 +135,119 @@ namespace VinoAge.EditorTools
             tex.SetPixels32(px);
             tex.Apply();
             return tex;
+        }
+
+        // ------------------------------------------------------------------ endless world map
+        /// <summary>
+        /// Top-down biome map of an endless world around a center point (north up), hill-shaded,
+        /// rendered on all cores. Settlements found inside the area are returned for labels.
+        /// </summary>
+        public static Texture2D EndlessMap(WorldSettings s, EndlessGenerator gen, Vector2 center, float sizeMeters,
+            int size, List<Settlement> settlements)
+        {
+            var pal = BiomePalette.From(s);
+            float half = sizeMeters * 0.5f, step = sizeMeters / size;
+            var min = center - Vector2.one * half;
+            var near = new List<Settlement>();
+            gen.SettlementsNear(min, center + Vector2.one * half, near);
+            var hs = new float[(size + 1) * (size + 1)];
+            var ms = new float[hs.Length];
+            Parallel.For(0, size + 1, y =>
+            {
+                for (int x = 0; x <= size; x++)
+                {
+                    gen.Sample(min.x + x * step, min.y + y * step, near, out float h, out float m);
+                    hs[y * (size + 1) + x] = h;
+                    ms[y * (size + 1) + x] = m;
+                }
+            });
+            var px = new Color32[size * size];
+            var light = new Vector3(-0.5f, 0.75f, -0.45f).normalized;
+            float exaggerate = Mathf.Clamp(step / 8f, 1f, 6f); // keep relief readable when zoomed out
+            Parallel.For(0, size, y =>
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    int i = y * (size + 1) + x;
+                    float h = hs[i];
+                    float hx = (hs[i + 1] - h) * s.heightScale * exaggerate, hz = (hs[i + size + 1] - h) * s.heightScale * exaggerate;
+                    var n = new Vector3(-hx, step, -hz).normalized;
+                    float slope = Mathf.Acos(Mathf.Clamp(new Vector3(-hx / exaggerate, step, -hz / exaggerate).normalized.y, -1, 1)) * Mathf.Rad2Deg;
+                    Color c = pal.VertexColor(h, slope, ms[i], x, y);
+                    if (h < s.waterLevel)
+                        c = Color.Lerp(new Color(0.16f, 0.36f, 0.5f), new Color(0.07f, 0.16f, 0.3f), (s.waterLevel - h) / Mathf.Max(0.01f, s.waterLevel));
+                    float shade = 0.5f + 0.7f * Mathf.Clamp01(Vector3.Dot(n, light));
+                    c *= h < s.waterLevel ? 1f : shade;
+                    c.a = 1;
+                    px[y * size + x] = c;
+                }
+            });
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            tex.SetPixels32(px);
+            tex.Apply();
+            if (settlements != null)
+            {
+                settlements.Clear();
+                foreach (var st in near.Distinct())
+                    if (Mathf.Abs(st.center.x - center.x) < half && Mathf.Abs(st.center.y - center.y) < half) settlements.Add(st);
+            }
+            return tex;
+        }
+
+        // ------------------------------------------------------------------ live scene preview
+        public static TerrainStreamer FindStreamer(WorldSettings s) =>
+            Object.FindObjectsByType<TerrainStreamer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None)
+                .FirstOrDefault(t => t.settings == s);
+
+        public static bool IsLivePreviewOn(WorldSettings s)
+        {
+            var t = FindStreamer(s);
+            return t != null && t.previewInEditor && t.isActiveAndEnabled;
+        }
+
+        /// <summary>
+        /// Streams the world around the Scene view camera while editing. Uses the scene's own
+        /// streamer if it has one, otherwise a temporary unsaved one.
+        /// </summary>
+        public static void SetLivePreview(WorldSettings s, bool on)
+        {
+            EnsureMaterials(s);
+            var t = FindStreamer(s);
+            if (on)
+            {
+                ClearScenePreview(); // the static preview would overlap the live one
+                if (t == null)
+                {
+                    var go = new GameObject(LiveRootName) { hideFlags = HideFlags.DontSave };
+                    t = go.AddComponent<TerrainStreamer>();
+                    t.settings = s;
+                }
+                t.previewInEditor = true;
+                t.Rebuild();
+                if (s.mode == WorldMode.Endless) FocusSceneView(s, t.Generator != null ? t.Generator.Spawn.center : s.spawnPoint);
+            }
+            else if (t != null)
+            {
+                if (t.gameObject.name == LiveRootName) Object.DestroyImmediate(t.gameObject);
+                else
+                {
+                    t.previewInEditor = false;
+                    t.Rebuild();
+                }
+            }
+            SceneView.RepaintAll();
+        }
+
+        /// <summary>Move the Scene view camera above a world X/Z position.</summary>
+        public static void FocusSceneView(WorldSettings s, Vector2 xz)
+        {
+            var sv = SceneView.lastActiveSceneView;
+            if (sv == null) return;
+            float y = s.waterLevel * s.heightScale;
+            var t = FindStreamer(s);
+            if (t != null && t.Generator != null) y = t.Generator.Height01(xz.x, xz.y) * s.heightScale;
+            else if (s.mode == WorldMode.Endless) y = new EndlessGenerator(s).Height01(xz.x, xz.y) * s.heightScale;
+            sv.LookAt(new Vector3(xz.x, y + 10f, xz.y), Quaternion.Euler(28f, sv.rotation.eulerAngles.y, 0f), 220f);
         }
 
         // ------------------------------------------------------------------ bake
@@ -200,10 +318,20 @@ namespace VinoAge.EditorTools
             water.GetComponent<Renderer>().sharedMaterial = s.waterMaterial;
         }
 
-        public static void ClearScenePreview()
+        public static void ClearScenePreview() => ClearScenePreview(false);
+
+        public static void ClearScenePreview(bool includeLive)
         {
-            foreach (var go in Object.FindObjectsByType<GameObject>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            // DontSave objects can end up outside any scene (they survive scene changes), so search
+            // every loaded object, not just the open scene's.
+            foreach (var go in Resources.FindObjectsOfTypeAll<GameObject>())
             {
+                if (go == null || EditorUtility.IsPersistent(go)) continue;
+                if (includeLive && go != null && go.name == LiveRootName)
+                {
+                    Object.DestroyImmediate(go);
+                    continue;
+                }
                 if (go != null && go.name == PreviewRootName)
                 {
                     foreach (var mf in go.GetComponentsInChildren<MeshFilter>())
@@ -219,6 +347,7 @@ namespace VinoAge.EditorTools
         public static void BuildWorldScene(WorldSettings s)
         {
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            ClearScenePreview(true);
             EnsureMaterials(s);
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
@@ -229,7 +358,8 @@ namespace VinoAge.EditorTools
             sky.SetColor("_SkyTint", new Color(0.55f, 0.58f, 0.68f));
             sky.SetColor("_GroundColor", new Color(0.42f, 0.4f, 0.38f));
             sky.SetFloat("_Exposure", 1.25f);
-            RenderSettings.skybox = LoginSceneBuilder.SaveMat(sky, "M_SkyDay");
+            sky = LoginSceneBuilder.SaveMat(sky, "M_SkyDay");
+            RenderSettings.skybox = sky;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientSkyColor = new Color(0.55f, 0.62f, 0.75f);
             RenderSettings.ambientEquatorColor = new Color(0.48f, 0.47f, 0.44f);
@@ -237,8 +367,11 @@ namespace VinoAge.EditorTools
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = new Color(0.68f, 0.72f, 0.78f);
-            RenderSettings.fogStartDistance = s.loadRadius * 0.35f;
-            RenderSettings.fogEndDistance = s.loadRadius * 0.92f;
+            bool horizon = s.mode == WorldMode.Endless && s.horizonDistance > s.loadRadius;
+            float viewDistance = horizon ? s.horizonDistance : s.loadRadius;
+            // with a horizon ring the haze can reach far: distant ranges fade instead of vanishing
+            RenderSettings.fogStartDistance = horizon ? s.loadRadius * 0.6f : s.loadRadius * 0.35f;
+            RenderSettings.fogEndDistance = viewDistance * 0.95f;
 
             var sun = new GameObject("Sun").AddComponent<Light>();
             sun.type = LightType.Directional;
@@ -250,28 +383,46 @@ namespace VinoAge.EditorTools
 
             LoginSceneBuilder.SetupXR();
             var origin = Object.FindAnyObjectByType<XROrigin>();
-            var spawn = s.flattenZones.Count > 0
-                ? s.flattenZones[0]
-                : new FlattenZone { center = new Vector2(s.WorldSizeX / 2, s.WorldSizeZ / 2), height = 0.3f };
+            Vector2 spawnXZ;
+            float spawnY;
+            if (s.mode == WorldMode.Endless)
+            {
+                var gen = new EndlessGenerator(s);
+                spawnXZ = gen.Spawn.center; // nearest flat lowland to the requested spawn point
+                spawnY = gen.Spawn.height01 * s.heightScale;
+            }
+            else
+            {
+                var zone = s.flattenZones.Count > 0
+                    ? s.flattenZones[0]
+                    : new FlattenZone { center = new Vector2(s.WorldSizeX / 2, s.WorldSizeZ / 2), height = 0.3f };
+                spawnXZ = zone.center;
+                spawnY = zone.FinalHeight * s.heightScale;
+            }
             if (origin != null)
             {
-                origin.transform.position = new Vector3(spawn.center.x, spawn.height * s.heightScale + 0.1f, spawn.center.y);
-                if (origin.Camera != null) origin.Camera.farClipPlane = s.loadRadius + 60f;
+                origin.transform.position = new Vector3(spawnXZ.x, spawnY + 0.1f, spawnXZ.y);
+                if (origin.Camera != null) origin.Camera.farClipPlane = viewDistance + 100f;
             }
 
             var world = new GameObject("World").AddComponent<TerrainStreamer>();
             world.settings = s;
             world.snapToGround = origin != null ? origin.transform : null;
+            world.previewInEditor = true;
+
+            var cycle = sun.gameObject.AddComponent<DayNightCycle>();
+            cycle.sun = sun;
+            cycle.daySky = sky;
 
             var water = GameObject.CreatePrimitive(PrimitiveType.Plane);
             Object.DestroyImmediate(water.GetComponent<Collider>());
             water.name = "Water";
-            water.transform.localScale = new Vector3(s.loadRadius * 2.2f / 10f, 1, s.loadRadius * 2.2f / 10f);
+            water.transform.localScale = new Vector3(viewDistance * 2.2f / 10f, 1, viewDistance * 2.2f / 10f);
             var wr = water.GetComponent<MeshRenderer>();
             wr.sharedMaterial = s.waterMaterial;
             wr.shadowCastingMode = ShadowCastingMode.Off;
             water.AddComponent<WaterFollower>().height = s.WaterHeight;
-            water.transform.position = new Vector3(spawn.center.x, s.WaterHeight, spawn.center.y);
+            water.transform.position = new Vector3(spawnXZ.x, s.WaterHeight, spawnXZ.y);
 
             var path = ScenePath(s);
             EditorSceneManager.SaveScene(scene, path);
@@ -285,6 +436,13 @@ namespace VinoAge.EditorTools
         [MenuItem("VinoAge/World/Bake Default World", priority = 31)]
         public static void BakeDefault() => Bake(GetOrCreateDefault());
 
+        [MenuItem("VinoAge/World/Toggle Live Scene Preview", priority = 33)]
+        public static void ToggleLiveDefault()
+        {
+            var s = GetOrCreateDefault();
+            SetLivePreview(s, !IsLivePreviewOn(s));
+        }
+
         [MenuItem("VinoAge/World/Build World Scene", priority = 32)]
         public static void BuildDefaultScene() => BuildWorldScene(GetOrCreateDefault());
 
@@ -292,6 +450,15 @@ namespace VinoAge.EditorTools
         public static void BakeBuildAndPreview()
         {
             var s = GetOrCreateDefault();
+            if (s.mode == WorldMode.Endless)
+            {
+                BuildWorldScene(s);
+                var t0 = System.DateTime.Now;
+                var map = EndlessMap(s, new EndlessGenerator(s), new EndlessGenerator(s).Spawn.center, 16000f, 512, null);
+                File.WriteAllBytes("Temp/vinoage_map.png", map.EncodeToPNG());
+                Debug.Log($"[VinoAge] Spawn ground {new EndlessGenerator(s).Spawn.height01 * s.heightScale:0.0} m at {new EndlessGenerator(s).Spawn.center}. Endless map 16 km written in {(System.DateTime.Now - t0).TotalMilliseconds:0} ms");
+                return;
+            }
             Bake(s);
             BuildWorldScene(s);
             BuildScenePreview(s, Generate(s));

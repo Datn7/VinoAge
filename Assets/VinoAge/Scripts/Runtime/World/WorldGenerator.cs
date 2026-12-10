@@ -77,12 +77,22 @@ namespace VinoAge.World
             // Normalize the interior on its own, then raise the border on top of it, so the map edge
             // never squashes the playable land below the water line.
             progress?.Invoke("Normalizing", 0.42f);
-            float range = Mathf.Max(1e-5f, max - min);
+            // Water coverage: the lowest X% of the interior maps below the water level,
+            // everything else is land shaped by the height curve.
+            var sorted = new float[Mathf.Min(f.height.Length, 65536)];
+            var srng = new System.Random(s.seed);
+            for (int i = 0; i < sorted.Length; i++) sorted[i] = f.height[srng.Next(f.height.Length)];
+            Array.Sort(sorted);
+            float shore = sorted[Mathf.Clamp((int)(s.waterCoverage * sorted.Length), 0, sorted.Length - 1)];
+            float wl = s.waterLevel;
             for (int z = 0; z < d; z++)
             for (int x = 0; x < w; x++)
             {
                 int i = z * w + x;
-                float h = s.heightCurve.Evaluate((f.height[i] - min) / range);
+                float v = f.height[i];
+                float h = v <= shore
+                    ? wl * Mathf.Clamp01((v - min) / Mathf.Max(1e-5f, shore - min))
+                    : wl + (1f - wl) * s.heightCurve.Evaluate(Mathf.Clamp01((v - shore) / Mathf.Max(1e-5f, max - shore)));
                 float ex = Mathf.Min(x, w - 1 - x) / (float)(w - 1);
                 float ez = Mathf.Min(z, d - 1 - z) / (float)(d - 1);
                 float edge = (1f - Smooth(0f, s.borderWidth, Mathf.Min(ex, ez))) * Mathf.Clamp01(s.borderMountains);
@@ -96,7 +106,7 @@ namespace VinoAge.World
 
             progress?.Invoke("Flattening gameplay zones", 0.87f);
             foreach (var zone in s.flattenZones)
-                Flatten(f, zone);
+                Flatten(f, zone, s.waterLevel + 0.03f);
 
             progress?.Invoke("Climate", 0.92f);
             for (int z = 0; z < d; z++)
@@ -110,21 +120,37 @@ namespace VinoAge.World
             return f;
         }
 
-        static void Flatten(WorldHeightfield f, FlattenZone zone)
+        static void Flatten(WorldHeightfield f, FlattenZone zone, float minHeight)
         {
             float outer = zone.radius + zone.falloff;
             int x0 = Mathf.Max(0, Mathf.FloorToInt((zone.center.x - outer) / f.spacing));
             int x1 = Mathf.Min(f.width - 1, Mathf.CeilToInt((zone.center.x + outer) / f.spacing));
             int z0 = Mathf.Max(0, Mathf.FloorToInt((zone.center.y - outer) / f.spacing));
             int z1 = Mathf.Min(f.depth - 1, Mathf.CeilToInt((zone.center.y + outer) / f.spacing));
+            float target = zone.height;
+            if (zone.useAverageHeight)
+            {
+                float sum = 0;
+                int n = 0;
+                for (int z = z0; z <= z1; z++)
+                for (int x = x0; x <= x1; x++)
+                {
+                    if (Vector2.Distance(new Vector2(x * f.spacing, z * f.spacing), zone.center) > zone.radius) continue;
+                    sum += f.height[z * f.width + x];
+                    n++;
+                }
+                target = n > 0 ? sum / n : zone.height;
+            }
+            target = Mathf.Max(target, minHeight);
             for (int z = z0; z <= z1; z++)
             for (int x = x0; x <= x1; x++)
             {
                 float dist = Vector2.Distance(new Vector2(x * f.spacing, z * f.spacing), zone.center);
                 float t = 1f - Smooth(zone.radius, outer, dist);
                 int i = z * f.width + x;
-                f.height[i] = Mathf.Lerp(f.height[i], zone.height, t);
+                f.height[i] = Mathf.Lerp(f.height[i], target, t);
             }
+            zone.resolvedHeight = target;
         }
 
         static float Smooth(float a, float b, float x)

@@ -48,7 +48,7 @@ namespace VinoAge.World
         {
             var w = new BiomeWeights();
             float aboveWater = h - waterLevel;
-            w.shore = 1f - Smooth(0.005f, 0.035f, aboveWater);
+            w.shore = 1f - Smooth(0.002f, 0.012f, aboveWater);
             w.snow = Smooth(snowLine - 0.03f, snowLine + 0.03f, h);
             w.highland = Mathf.Max(Smooth(highlandLine - 0.05f, highlandLine + 0.05f, h),
                                    Smooth(cliffSlope - 12f, cliffSlope, slope)) * (1f - w.snow);

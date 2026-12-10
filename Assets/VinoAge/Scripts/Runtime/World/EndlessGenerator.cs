@@ -1,0 +1,380 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace VinoAge.World
+{
+    /// <summary>A procedurally placed settlement (flattened ground, vineyards around it, a name for the map).</summary>
+    public sealed class Settlement
+    {
+        public string name;
+        public Vector2 center;
+        public float radius, falloff, height01;
+        public bool isSpawn;
+    }
+
+    /// <summary>
+    /// Endless world: every height / moisture value is a pure function of (seed, world X/Z),
+    /// so any chunk anywhere can be generated on demand on a worker thread, and a future server
+    /// with the same seed gets the exact same ground. Nothing is baked.
+    ///
+    /// Pipeline per sample: domain warp → continents → ridged mountains (masked) → hills/detail
+    /// → water-coverage remap (calibrated once per seed) → height curve → rivers + valleys
+    /// → settlements flattened to their local average → moisture (wetter near water, drier in villages).
+    ///
+    /// Construct on the main thread (it snapshots the settings), then use from any thread.
+    /// </summary>
+    public sealed class EndlessGenerator
+    {
+        readonly Noise2D shape, warpA, warpB, ridge, hills, wet, river, regionNoise;
+        readonly int seed;
+        readonly float warpStrength, continentScale, mountainScale, mountainStrength, hillScale, hillStrength,
+            detailStrength, regionScale, waterLevel, moistureScale, highlandLine, riverScale, riverWidth, riverStrength;
+        readonly float heightScale;
+        readonly float settlementSpacing, settlementChance, settlementRadius, settlementFalloff, vineyardRing;
+        readonly float[] curve = new float[257];
+        readonly float vMin, vShore, vTop;
+        readonly Settlement spawn;
+        readonly List<Settlement> fixedZones = new List<Settlement>();
+        readonly ConcurrentDictionary<long, Settlement> cellCache = new ConcurrentDictionary<long, Settlement>();
+        static readonly Settlement None = new Settlement();
+
+        public readonly int resolution;
+        public readonly float chunkSize, spacing;
+
+        public Settlement Spawn => spawn;
+
+        public EndlessGenerator(WorldSettings s)
+        {
+            seed = s.seed;
+            shape = new Noise2D(seed);
+            warpA = new Noise2D(seed + 101);
+            warpB = new Noise2D(seed + 202);
+            ridge = new Noise2D(seed + 303);
+            hills = new Noise2D(seed + 404);
+            wet = new Noise2D(seed + 505);
+            river = new Noise2D(seed + 606);
+            regionNoise = new Noise2D(seed + 707);
+
+            warpStrength = s.warpStrength;
+            continentScale = Mathf.Max(1f, s.continentScale);
+            mountainScale = Mathf.Max(1f, s.mountainScale);
+            mountainStrength = s.mountainStrength;
+            regionScale = Mathf.Max(100f, s.regionScale);
+            hillScale = Mathf.Max(1f, s.hillScale);
+            hillStrength = s.hillStrength;
+            detailStrength = s.detailStrength;
+            waterLevel = s.waterLevel;
+            moistureScale = Mathf.Max(1f, s.moistureScale);
+            highlandLine = s.highlandLine;
+            riverScale = Mathf.Max(1f, s.riverScale);
+            riverWidth = s.riverWidth;
+            riverStrength = s.rivers ? 1f : 0f;
+            settlementSpacing = Mathf.Max(100f, s.settlementSpacing);
+            settlementChance = s.settlementChance;
+            settlementRadius = s.settlementRadius;
+            settlementFalloff = s.settlementFalloff;
+            heightScale = s.heightScale;
+            vineyardRing = s.vineyardRing;
+            resolution = Mathf.Max(2, s.chunkResolution);
+            chunkSize = s.chunkSize;
+            spacing = s.Spacing;
+
+            // AnimationCurve is main-thread only: bake it into a lookup table.
+            for (int i = 0; i <= 256; i++) curve[i] = Mathf.Clamp01(s.heightCurve.Evaluate(i / 256f));
+
+            // Calibrate the water-coverage remap from a deterministic sample of a large area,
+            // so "Water Coverage" means the same thing as in baked worlds.
+            const int N = 6000;
+            var vals = new float[N];
+            var rng = new System.Random(seed ^ 0x5EED);
+            float area = Mathf.Max(continentScale, regionScale) * 12f;
+            for (int i = 0; i < N; i++)
+                vals[i] = RawValue((float)(rng.NextDouble() * 2 - 1) * area, (float)(rng.NextDouble() * 2 - 1) * area);
+            Array.Sort(vals);
+            vMin = vals[(int)(N * 0.002f)];
+            vShore = vals[Mathf.Clamp((int)(s.waterCoverage * N), 1, N - 2)];
+            vTop = vals[(int)(N * 0.997f)];
+
+            spawn = MakeSettlement("Spawn", FindSpawn(s.spawnPoint), s.settlementRadius + 10f, s.settlementFalloff, true, true);
+            foreach (var z in s.flattenZones)
+            {
+                if (!z.useAverageHeight)
+                {
+                    fixedZones.Add(new Settlement { name = z.name, center = z.center, radius = z.radius, falloff = z.falloff,
+                        height01 = Mathf.Max(z.height, waterLevel + 0.03f) });
+                    continue;
+                }
+                fixedZones.Add(MakeSettlement(z.name, z.center, z.radius, z.falloff, false, true));
+            }
+        }
+
+        // ------------------------------------------------------------------ height
+        float RawValue(float px, float pz) => RawValue(px, pz, out _);
+
+        float RawValue(float px, float pz, out float mountainMask)
+        {
+            float wx = px + warpA.Fbm(px / 400f, pz / 400f, 3) * warpStrength;
+            float wz = pz + warpB.Fbm(px / 400f, pz / 400f, 3) * warpStrength;
+            // Regions (several km): broad lowlands vs. mountain ranges. Gives the endless world
+            // a large-scale structure instead of uniform noise.
+            float region = regionNoise.Fbm(wx / regionScale, wz / regionScale, 3) * 0.5f + 0.5f;
+            float continent = shape.Fbm(wx / continentScale, wz / continentScale, 4) * 0.5f + 0.5f;
+            mountainMask = Smooth(0.46f, 0.7f, region * 0.75f + continent * 0.25f);
+            float mountains = 0f;
+            if (mountainMask > 0.001f)
+            {
+                // Ridges blended with smooth noise: there is no erosion pass in endless mode,
+                // so pure ridged noise would leave knife-edge crests and wall-like faces.
+                float mx = wx / mountainScale, mz = wz / mountainScale;
+                float sharp = ridge.Ridged(mx, mz, 4);
+                float soft = ridge.Fbm(mx * 0.7f + 31.7f, mz * 0.7f - 12.3f, 3) * 0.5f + 0.5f;
+                mountains = Mathf.Lerp(soft, sharp, 0.55f) * mountainMask;
+            }
+            float hill = hills.Fbm(wx / hillScale, wz / hillScale, 3) * (0.5f + mountainMask);
+            float detail = hills.Fbm(px / 18f, pz / 18f, 2);
+            return region * 0.5f + continent * 0.22f + mountains * mountainStrength + hill * hillStrength + detail * detailStrength;
+        }
+
+        float Curve(float t)
+        {
+            // soft knee instead of a hard clamp: peaks above the calibrated top keep rising, never flat-topped
+            if (t > 0.8f) t = 0.8f + 0.2f * (1f - Mathf.Exp(-(t - 0.8f) / 0.2f));
+            t = Mathf.Clamp01(t) * 256f;
+            int i = Mathf.Min((int)t, 255);
+            return Mathf.Lerp(curve[i], curve[i + 1], t - i);
+        }
+
+        /// <summary>Terrain before settlements: 0..1, plus how strongly a river runs here (0..1).</summary>
+        public float NaturalHeight(float px, float pz, out float riverness)
+        {
+            float v = RawValue(px, pz, out float mountainMask);
+            float wl = waterLevel;
+            float h = v <= vShore
+                ? wl * Mathf.Clamp01((v - vMin) / Mathf.Max(1e-5f, vShore - vMin))
+                : wl + (1f - wl) * Curve((v - vShore) / Mathf.Max(1e-5f, vTop - vShore));
+
+            riverness = 0f;
+            if (riverStrength > 0f && h > wl)
+            {
+                // Rivers follow the zero-crossings of a warped noise: long winding lines that
+                // branch and join. A wide valley eases the land down, a narrow channel cuts below water.
+                float rx = px + warpB.Fbm(px / 300f, pz / 300f, 2) * 120f;
+                float rz = pz + warpA.Fbm(px / 300f, pz / 300f, 2) * 120f;
+                float r = Mathf.Abs(river.Fbm(rx / riverScale, rz / riverScale, 3));
+                // Rivers die out where mountain ranges begin. The mask is smooth over kilometres;
+                // fading by height instead would cut vertical walls where a river meets a slope.
+                float fade = 1f - Smooth(0.05f, 0.45f, mountainMask);
+                float valley = (1f - Smooth(riverWidth, riverWidth * 5f, r)) * fade;
+                float channel = (1f - Smooth(riverWidth * 0.35f, riverWidth, r)) * fade;
+                float floor = Mathf.Min(h, wl + 0.025f);
+                h = Mathf.Lerp(h, Mathf.Lerp(h, floor, 0.8f), valley);
+                h = Mathf.Lerp(h, Mathf.Min(h, wl - 0.012f), channel);
+                riverness = valley;
+            }
+            return Mathf.Clamp01(h);
+        }
+
+        /// <summary>Final ground height (0..1) at a world position, settlements included.</summary>
+        public float Height01(float px, float pz)
+        {
+            float h = NaturalHeight(px, pz, out _);
+            ApplySettlements(px, pz, ref h, out _);
+            return h;
+        }
+
+        public float HeightMeters(float px, float pz, float heightScale) => Height01(px, pz) * heightScale;
+
+        // ------------------------------------------------------------------ settlements
+        /// <summary>
+        /// Flatten target = average ground inside the radius. The blend widens where the
+        /// surroundings differ a lot, so a plaza never leaves a cliff. Returns null when the
+        /// spot is too rough to be worth flattening (unless forced).
+        /// </summary>
+        Settlement MakeSettlement(string name, Vector2 c, float radius, float falloff, bool isSpawn, bool force = false)
+        {
+            float sum = 0;
+            for (int i = 0; i < 9; i++)
+            {
+                float a = i * Mathf.PI * 2f / 8f;
+                float rr = i == 8 ? 0f : radius * 0.7f;
+                sum += NaturalHeight(c.x + Mathf.Cos(a) * rr, c.y + Mathf.Sin(a) * rr, out _);
+            }
+            float target = Mathf.Max(sum / 9f, waterLevel + 0.03f);
+            float maxDelta = 0;
+            for (int i = 0; i < 12; i++)
+            {
+                float a = i * Mathf.PI * 2f / 12f;
+                float rr = radius + falloff;
+                maxDelta = Mathf.Max(maxDelta, Mathf.Abs(NaturalHeight(c.x + Mathf.Cos(a) * rr, c.y + Mathf.Sin(a) * rr, out _) - target));
+            }
+            if (!force && maxDelta > 0.14f) return null;
+            // keep the blend slope gentle: ~1 m rise per 2.5 m (in normalized units, heightScale-free)
+            float needed = maxDelta * heightScale * 2.5f;
+            falloff = Mathf.Clamp(Mathf.Max(falloff, needed), falloff, falloff * 4f);
+            return new Settlement
+            {
+                name = name, center = c, radius = radius, falloff = falloff, isSpawn = isSpawn, height01 = target
+            };
+        }
+
+        /// <summary>Nearest pleasant lowland spot to the requested spawn (spiral search).</summary>
+        Vector2 FindSpawn(Vector2 wanted)
+        {
+            const float step = 48f;
+            Vector2 best = wanted;
+            float bestScore = float.MaxValue;
+            for (int ring = 0; ring <= 40; ring++)
+            {
+                int count = ring == 0 ? 1 : ring * 8;
+                for (int i = 0; i < count; i++)
+                {
+                    float a = i * Mathf.PI * 2f / count;
+                    var p = wanted + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * ring * step;
+                    float h = NaturalHeight(p.x, p.y, out float riv);
+                    if (h < waterLevel + 0.03f || h > highlandLine * 0.85f || riv > 0.3f) continue;
+                    float rough = 0;
+                    for (int k = 0; k < 8; k++)
+                    {
+                        float b = k * Mathf.PI / 4f;
+                        rough = Mathf.Max(rough, Mathf.Abs(NaturalHeight(p.x + Mathf.Cos(b) * 70f, p.y + Mathf.Sin(b) * 70f, out _) - h));
+                    }
+                    float score = rough + ring * 0.0015f;
+                    if (score < bestScore) { bestScore = score; best = p; }
+                }
+                if (bestScore < 0.025f) break; // flat enough, and as close as possible
+            }
+            return best;
+        }
+
+        /// <summary>Settlement in a grid cell, or null. Deterministic and cached.</summary>
+        public Settlement SettlementInCell(int ix, int iz)
+        {
+            long key = ((long)ix << 32) ^ (uint)iz;
+            var s = cellCache.GetOrAdd(key, _ =>
+            {
+                if (settlementChance <= 0f || Noise2D.Hash01(ix, iz, seed + 7) > settlementChance) return None;
+                float jx = Noise2D.Hash01(ix, iz, seed + 8), jz = Noise2D.Hash01(ix, iz, seed + 9);
+                var c = new Vector2((ix + 0.2f + 0.6f * jx) * settlementSpacing, (iz + 0.2f + 0.6f * jz) * settlementSpacing);
+                if ((c - spawn.center).sqrMagnitude < settlementSpacing * settlementSpacing * 0.25f) return None;
+                float h = NaturalHeight(c.x, c.y, out float riv);
+                if (h < waterLevel + 0.015f || h > highlandLine || riv > 0.6f) return None; // no villages in lakes/peaks/rivers
+                float size = 0.75f + 0.6f * Noise2D.Hash01(ix, iz, seed + 10);
+                return MakeSettlement(SettlementName(ix, iz), c, settlementRadius * size, settlementFalloff * size, false) ?? None;
+            });
+            return ReferenceEquals(s, None) ? null : s;
+        }
+
+        /// <summary>All settlements whose influence touches the rectangle (min..max, world meters).</summary>
+        public void SettlementsNear(Vector2 min, Vector2 max, List<Settlement> into)
+        {
+            float reach = settlementRadius * 1.4f + settlementFalloff * 5.6f + settlementRadius * vineyardRing;
+            int x0 = Mathf.FloorToInt((min.x - reach) / settlementSpacing), x1 = Mathf.FloorToInt((max.x + reach) / settlementSpacing);
+            int z0 = Mathf.FloorToInt((min.y - reach) / settlementSpacing), z1 = Mathf.FloorToInt((max.y + reach) / settlementSpacing);
+            for (int z = z0; z <= z1; z++)
+            for (int x = x0; x <= x1; x++)
+            {
+                var s = SettlementInCell(x, z);
+                if (s != null) into.Add(s);
+            }
+            into.Add(spawn);
+            into.AddRange(fixedZones);
+        }
+
+        void ApplySettlements(float px, float pz, ref float h, out float village)
+        {
+            var list = new List<Settlement>(4);
+            var p = new Vector2(px, pz);
+            SettlementsNear(p, p, list);
+            ApplySettlements(list, px, pz, ref h, out village);
+        }
+
+        void ApplySettlements(List<Settlement> list, float px, float pz, ref float h, out float village)
+        {
+            village = 0f;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var s = list[i];
+                float dx = px - s.center.x, dz = pz - s.center.y;
+                float d = Mathf.Sqrt(dx * dx + dz * dz);
+                float outer = s.radius + s.falloff;
+                if (d < outer) h = Mathf.Lerp(h, s.height01, 1f - Smooth(s.radius, outer, d));
+                float ring = s.radius * (1f + vineyardRing);
+                if (d < ring + s.falloff) village = Mathf.Max(village, 1f - Smooth(ring, ring + s.falloff, d));
+                if (d < s.radius) village = Mathf.Max(village, 1f + (1f - Smooth(s.radius * 0.6f, s.radius, d))); // >1 = open plaza
+            }
+        }
+
+        static readonly string[] SylA = { "Ka", "Te", "Gu", "Sa", "Ma", "Ni", "Tsi", "Kve", "Ach", "Shi", "Do", "Lo", "Ru", "Ba", "Mtsa", "Khi" };
+        static readonly string[] SylB = { "ra", "khe", "na", "la", "ri", "gve", "nda", "dze", "kva", "mbe", "go", "shu", "va", "lis" };
+        static readonly string[] SylC = { "ni", "ti", "uri", "eli", "ani", "ubani", "ari", "ovi", "eti", "ula", "khevi", "kari" };
+
+        string SettlementName(int ix, int iz)
+        {
+            int a = (int)(Noise2D.Hash01(ix, iz, seed + 11) * SylA.Length) % SylA.Length;
+            int b = (int)(Noise2D.Hash01(ix, iz, seed + 12) * SylB.Length) % SylB.Length;
+            int c = (int)(Noise2D.Hash01(ix, iz, seed + 13) * SylC.Length) % SylC.Length;
+            return SylA[a] + SylB[b] + SylC[c];
+        }
+
+        // ------------------------------------------------------------------ chunks
+        /// <summary>Generate one chunk's samples (same layout as a baked chunk file). Thread-safe.</summary>
+        public ChunkData BuildChunk(int cx, int cz)
+        {
+            int border = WorldSettings.Border;
+            int stride = resolution + 1 + 2 * border;
+            var c = new ChunkData
+            {
+                cx = cx, cz = cz, resolution = resolution, border = border, stride = stride,
+                height01 = new float[stride * stride], moisture = new byte[stride * stride]
+            };
+            float ox = cx * chunkSize, oz = cz * chunkSize;
+            var near = new List<Settlement>(8);
+            SettlementsNear(new Vector2(ox - spacing, oz - spacing), new Vector2(ox + chunkSize + spacing, oz + chunkSize + spacing), near);
+
+            for (int z = 0; z < stride; z++)
+            for (int x = 0; x < stride; x++)
+            {
+                float px = ox + (x - border) * spacing, pz = oz + (z - border) * spacing;
+                float h = NaturalHeight(px, pz, out float riv);
+                ApplySettlements(near, px, pz, ref h, out float village);
+                int i = z * stride + x;
+                c.height01[i] = h;
+                c.moisture[i] = (byte)Mathf.RoundToInt(Moisture(px, pz, h, riv, village) * 255f);
+            }
+            return c;
+        }
+
+        float Moisture(float px, float pz, float h, float riverness, float village)
+        {
+            float m = wet.Fbm(px / moistureScale, pz / moistureScale, 3) * 0.5f + 0.5f;
+            m += (waterLevel + 0.12f - h) * 0.9f;    // wetter near water
+            m += riverness * 0.25f;                  // green river valleys
+            m = Mathf.Lerp(m, 0.36f, Mathf.Min(village, 1f) * 0.85f); // dry, cultivated land → vineyards around settlements
+            if (village > 1f) m = Mathf.Lerp(m, 0.48f, village - 1f); // the settlement itself stays open meadow
+            return Mathf.Clamp01(m);
+        }
+
+        /// <summary>Height + moisture with a pre-fetched settlement list (fast path for maps).</summary>
+        public void Sample(float px, float pz, List<Settlement> near, out float h, out float moisture)
+        {
+            h = NaturalHeight(px, pz, out float riv);
+            ApplySettlements(near, px, pz, ref h, out float village);
+            moisture = Moisture(px, pz, h, riv, village);
+        }
+
+        public float MoistureAt(float px, float pz)
+        {
+            float h = NaturalHeight(px, pz, out float riv);
+            ApplySettlements(px, pz, ref h, out float village);
+            return Moisture(px, pz, h, riv, village);
+        }
+
+        static float Smooth(float a, float b, float x)
+        {
+            float t = Mathf.Clamp01((x - a) / (b - a));
+            return t * t * (3 - 2 * t);
+        }
+    }
+}

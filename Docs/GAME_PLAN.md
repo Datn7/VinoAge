@@ -40,6 +40,8 @@ Client architecture: the client is **server-authoritative**. It sends only input
 |---|---|---|
 | **0. Foundation** | Folder structure, placeholder art, **VR login scene** with an in-world keyboard, auth service interface (mock + HTTP) | ✅ in progress |
 | **0.5 Training Grounds** | Cube monsters (Lv 1–90), levels 1–95 with an XP curve, 3 professions with **controller-motion skills**, HUD and board, haptics, placeholder SFX | ✅ first pass |
+| **0.6 World terrain** | Terrain Generator tool, baked chunk streaming, 4 LODs, biomes, GPU-instanced vegetation, water, colliders near the player | ✅ first pass |
+| **0.7 Endless open world** | Runtime-generated infinite world (regions, mountain ranges, rivers, lakes, named settlements with vineyard belts), horizon out to 3 km, live editing, interactive map, day/night | ✅ first pass |
 | 1. Accounts | ASP.NET backend (register/login/JWT), server list, **character select and creation** scene (race, class, appearance) | |
 | 2. Offline core | Locomotion presets, player stats, melee and spell combat, target lock, mob AI, loot, wrist UI, inventory | |
 | 3. Online | NGO dedicated server, player sync, server-authoritative combat, chat, zone handoff | |
@@ -53,6 +55,47 @@ Client architecture: the client is **server-authoritative**. It sends only input
 | **Vinewarden** (sword) | Blade Strike: swing through a target; damage scales with swing speed | Crimson Arc: fast sideways slash hits a cone in front | Earthsplitter: fast downward chop sends a shockwave line forward |
 | **Qvevri Mystic** (staff) | Wine Bolt: push a hand forward | Grape Nova: slam both hands down for an area blast | Crimson Meteor: raise both hands to drop a meteor where you look |
 | **Thornstalker** (bow) | Thorn Arrow: hold the trigger near the bow, draw back, release | Piercing Shot: hold a full draw for 1 s | Rain of Thorns: shoot straight up to rain arrows ahead |
+
+## 4c. Terrain pipeline (VinoAge > Terrain Generator)
+There are two world modes. Pick one in the Terrain Generator window:
+
+- **Endless (default):** the world is generated around the player while they play. It has no edges and nothing is baked to disk. Every height is a pure function of the seed and the world position, so every client, and later the server, gets exactly the same world.
+- **Baked:** a fixed-size map generated once in the editor. Only this mode supports the hydraulic erosion pass. Use it for hand-tuned zones such as dungeons or arenas.
+
+### Endless generation (`EndlessGenerator`)
+1. **Regions** (about 3 km across) decide whether an area is wide lowland or a mountain range.
+2. **Detail layers:** warped continents, softened ridge mountains, hills, and fine detail.
+3. **Water:** the "water coverage" value is calibrated once per seed from a sample of the land.
+4. **Rivers** follow the zero lines of a warped noise. A wide valley eases the land down toward the river, and a narrow channel cuts below the water level. Rivers fade out where mountain ranges begin.
+5. **Settlements:**
+   - A world grid places at most one settlement per cell. Each gets a generated Georgian-style name.
+   - A settlement is only placed on lowland that is flat enough.
+   - Its plaza is flattened to the local average height. The blend widens automatically, so no cliffs form.
+   - The plaza itself stays open meadow, and a vineyard belt surrounds it.
+6. **Spawn:** the nearest flat lowland to `spawnPoint`, found with a spiral search.
+
+### Runtime (`TerrainStreamer`), shared by both modes
+- **Loading:** chunks are generated (Endless) or loaded asynchronously from `Resources/Worlds/<id>/` (Baked), on worker threads.
+- **LOD:** 4 levels with skirts. Far LODs get deep skirts so the edge of the streamed area never shows a gap.
+- **Uploads** to the GPU are limited per frame.
+- **Colliders** exist only near the player and are baked off the main thread.
+- **Vegetation** is GPU-instanced and culled by frustum and by distance per layer.
+- **Horizon** (Endless only): one coarse mesh out to 3 km. It is built on a worker thread, re-centred as the player moves, and sunk under the detailed chunks. Fog then fades distant mountain ranges instead of cutting them off at 320 m.
+- **Live editing:** editing the settings asset rebuilds the world within about 0.35 s, in Play mode too. With **Preview In Editor** turned on, the world also streams around the Scene view camera while you edit. These preview objects are never saved.
+- **`DayNightCycle`:** sun, ambient light, fog and sky exposure follow a single `timeOfDay` value, which a server can sync later.
+
+### Tool
+- **Interactive map:** drag to pan, use the wheel to zoom, and click to fly the Scene view to that spot. Settlement names and the streaming radius are drawn on it.
+- **Controls:** Live Scene Preview, a seed dice button, Go to Spawn, and Build World Scene.
+
+### Quest budget at the defaults
+- About 78 chunks loaded, with about 55k terrain triangles on screen.
+- The horizon mesh is about 18k triangles in 1 draw call.
+- Endless mode uses 0 KB on disk.
+
+### Known limits
+- Past roughly 5–10 km from the origin, float precision will make VR jitter. A floating origin is needed before the world is opened that far.
+- Endless mode has no erosion.
 
 ## 5. Project layout
 ```

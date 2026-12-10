@@ -14,6 +14,17 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::VinoAge.World.WorldSettings
   worldId: Kakheti
   seed: 1337
+  mode: 0
+  spawnPoint: {x: 0, y: 0}
+  regionScale: 3200
+  rivers: 1
+  riverScale: 1100
+  riverWidth: 0.035
+  settlementSpacing: 650
+  settlementChance: 0.55
+  settlementRadius: 40
+  settlementFalloff: 45
+  vineyardRing: 2.5
   chunksX: 16
   chunksZ: 16
   chunkSize: 64
@@ -75,18 +86,23 @@ MonoBehaviour:
   erosionStrength: 0.3
   depositStrength: 0.3
   waterLevel: 0.14
+  waterCoverage: 0.12
   moistureScale: 420
   flattenZones:
   - name: Spawn Plaza
     center: {x: 512, y: 512}
     radius: 45
     falloff: 40
+    useAverageHeight: 1
     height: 0.3
+    resolvedHeight: 0.17
   - name: Vineyard Village
     center: {x: 307.2, y: 634.88}
     radius: 60
     falloff: 50
+    useAverageHeight: 1
     height: 0.26
+    resolvedHeight: 0.17
   underwater: {r: 0.3, g: 0.27, b: 0.2, a: 1}
   shore: {r: 0.76, g: 0.68, b: 0.48, a: 1}
   meadow: {r: 0.36, g: 0.52, b: 0.2, a: 1}
@@ -212,6 +228,8 @@ MonoBehaviour:
   maxMeshUploadsPerFrame: 3
   maxConcurrentLoads: 4
   terrainCastsShadows: 0
+  horizonDistance: 3000
+  horizonResolution: 96
   terrainMaterial: {fileID: 2100000, guid: d8ad5ae31c6274b42856eb742a494c2f, type: 2}
   vegetationMaterial: {fileID: 2100000, guid: 9a7042e4822ea7045a5bd4fa3637b5b6, type: 2}
   waterMaterial: {fileID: 2100000, guid: b20e5d0f1b71c224ebe25ade50e00ecc, type: 2}

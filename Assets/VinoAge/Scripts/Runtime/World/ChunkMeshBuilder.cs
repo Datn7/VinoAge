@@ -79,7 +79,9 @@ namespace VinoAge.World
             }
 
             // --- skirts: walk the border loop once, drop a copy of each vertex below it
-            float skirt = spacing * step * 2f + 1f;
+            // Far LODs can sit at the edge of the streamed area, where a cut through a mountain must
+            // reach down to the (lower, coarser) horizon mesh: give them deep skirts.
+            float skirt = spacing * step * 2f + 1f + (step >= 4 ? heightScale * 0.3f : 0f);
             var loop = new int[edgeCount];
             int k = 0;
             for (int x = 0; x < n - 1; x++) loop[k++] = x;                         // bottom edge →

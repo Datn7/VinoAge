@@ -17,6 +17,14 @@ namespace VinoAge.World
         All = 63
     }
 
+    public enum WorldMode
+    {
+        [Tooltip("Endless: generated around the player at runtime, no size limit, nothing to bake.")]
+        Endless,
+        [Tooltip("Baked: fixed-size map generated once in the editor (supports hydraulic erosion).")]
+        Baked
+    }
+
     public enum VegetationShape { PineTree, BroadleafTree, Bush, Rock, GrassClump, Grapevine, Custom }
 
     [Serializable]
@@ -27,7 +35,13 @@ namespace VinoAge.World
         public Vector2 center;
         public float radius = 40f;
         public float falloff = 30f;
+        [Tooltip("Flatten to the average terrain height inside the radius (blends in). Off = use Height.")]
+        public bool useAverageHeight = true;
         [Range(0, 1)] public float height = 0.25f;
+        [HideInInspector] public float resolvedHeight = -1f;
+
+        /// <summary>Normalized height the zone ended up at after the last generation.</summary>
+        public float FinalHeight => resolvedHeight >= 0 ? resolvedHeight : height;
     }
 
     [Serializable]
@@ -70,8 +84,27 @@ namespace VinoAge.World
         [Header("Identity")]
         public string worldId = "Kakheti";
         public int seed = 1337;
+        [Tooltip("Endless = generated live around the player (dynamic, infinite). Baked = fixed map.")]
+        public WorldMode mode = WorldMode.Endless;
 
-        [Header("Size")]
+        [Header("Endless world")]
+        [Tooltip("Where new players appear (world X/Z). A settlement is always flattened here.")]
+        public Vector2 spawnPoint = Vector2.zero;
+        [Tooltip("Size (m) of the big regions: wide lowlands vs. mountain ranges.")]
+        public float regionScale = 3200f;
+        public bool rivers = true;
+        [Tooltip("Larger = longer rivers, further apart.")]
+        public float riverScale = 1100f;
+        [Range(0.005f, 0.12f)] public float riverWidth = 0.035f;
+        [Tooltip("Grid size (m) for random settlements. One village at most per cell.")]
+        public float settlementSpacing = 650f;
+        [Range(0, 1)] public float settlementChance = 0.55f;
+        public float settlementRadius = 40f;
+        public float settlementFalloff = 45f;
+        [Tooltip("Vineyard belt around villages, in village radii.")]
+        [Range(0, 6)] public float vineyardRing = 2.5f;
+
+        [Header("Size (chunk size/resolution apply to both modes)")]
         [Min(1)] public int chunksX = 16;
         [Min(1)] public int chunksZ = 16;
         [Tooltip("Meters per chunk side.")]
@@ -95,7 +128,7 @@ namespace VinoAge.World
         public AnimationCurve heightCurve = new AnimationCurve(
             new Keyframe(0, 0), new Keyframe(0.35f, 0.2f), new Keyframe(0.7f, 0.55f), new Keyframe(1, 1));
 
-        [Header("Erosion (hydraulic)")]
+        [Header("Erosion (hydraulic, baked mode only)")]
         public bool erosion = true;
         public int erosionDroplets = 70000;
         [Range(0, 1)] public float erosionStrength = 0.3f;
@@ -103,6 +136,8 @@ namespace VinoAge.World
 
         [Header("Water & climate")]
         [Range(0, 1)] public float waterLevel = 0.14f;
+        [Tooltip("Fraction of the interior that ends up under water (lakes, coast).")]
+        [Range(0, 0.6f)] public float waterCoverage = 0.12f;
         public float moistureScale = 420f;
 
         [Header("Gameplay zones (flattened)")]
@@ -136,6 +171,10 @@ namespace VinoAge.World
         public int maxMeshUploadsPerFrame = 3;
         public int maxConcurrentLoads = 4;
         public bool terrainCastsShadows = false;
+        [Tooltip("Endless mode: a coarse far-terrain mesh out to this distance (m) so mountains show on the horizon. 0 = off.")]
+        public float horizonDistance = 3000f;
+        [Tooltip("Grid cells per side of the horizon mesh.")]
+        [Range(32, 160)] public int horizonResolution = 96;
 
         [Header("Rendering (assigned by the generator)")]
         public Material terrainMaterial;
@@ -148,6 +187,11 @@ namespace VinoAge.World
         public float WaterHeight => waterLevel * heightScale;
         public string ResourcesFolder => "Worlds/" + worldId;
         public string ChunkResourcePath(int cx, int cz) => $"{ResourcesFolder}/c_{cx}_{cz}";
+
+        /// <summary>Raised when the asset is edited (inspector, undo). Streamers regenerate live.</summary>
+        public static event Action<WorldSettings> Changed;
+        public void NotifyChanged() => Changed?.Invoke(this);
+        void OnValidate() => Changed?.Invoke(this);
 
         public void ResetToDefaults()
         {

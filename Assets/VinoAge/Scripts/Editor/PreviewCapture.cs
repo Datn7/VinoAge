@@ -7,7 +7,7 @@ namespace VinoAge.EditorTools
     /// <summary>
     /// VinoAge > Capture Player-Eye Preview: renders the open scene from a standing player's
     /// eye position (0, 1.6, 0) to Temp/vinoage_preview.png. Also triggered by creating
-    /// Temp/vinoage_capture.request; Temp/vinoage_rebuild.request rebuilds a scene (content "training" = Training Grounds, else Login).
+    /// Temp/vinoage_capture.request; Temp/vinoage_rebuild.request rebuilds a scene ("training", "world", else Login).
     /// </summary>
     [InitializeOnLoad]
     static class PreviewCapture
@@ -48,6 +48,9 @@ namespace VinoAge.EditorTools
 
         static void Capture(float pitch, float yaw, Vector3 pos)
         {
+            // streamed worlds: make sure the ground around the shot exists
+            foreach (var ts in Object.FindObjectsByType<VinoAge.World.TerrainStreamer>(FindObjectsSortMode.None))
+                if (ts.settings != null) ts.LoadAroundImmediate(pos, ts.settings.loadRadius);
             var go = new GameObject("PreviewCam") { hideFlags = HideFlags.HideAndDontSave };
             try
             {
