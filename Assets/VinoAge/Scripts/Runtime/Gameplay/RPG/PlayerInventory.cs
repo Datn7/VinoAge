@@ -518,7 +518,7 @@ namespace VinoAge.Gameplay
         // ------------------------------------------------------------------ save
         void Load()
         {
-            var json = PlayerPrefs.GetString(SaveKey, "");
+            var json = Online.SaveStore.Load(Online.SaveStore.Inventory, SaveKey);
             if (string.IsNullOrEmpty(json)) return;
             try { data = JsonUtility.FromJson<SaveData>(json) ?? new SaveData(); }
             catch (Exception e) { Debug.LogWarning("[VinoAge] Inventory save unreadable, starting fresh: " + e.Message); data = new SaveData(); }
@@ -528,8 +528,7 @@ namespace VinoAge.Gameplay
 
         public void Save()
         {
-            PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(data));
-            PlayerPrefs.Save();
+            Online.SaveStore.Save(Online.SaveStore.Inventory, SaveKey, JsonUtility.ToJson(data));
         }
 
         /// <summary>Dev: wipe the bag and start over with the starter kit.</summary>

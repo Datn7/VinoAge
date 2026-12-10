@@ -12,9 +12,9 @@ An original dark-fantasy VR MMORPG in the classic "Eastern MMO" style: open-worl
 | Engine | Unity 6.3 (6000.3.7f1), URP | Already set up |
 | XR | OpenXR + Meta OpenXR, XR Interaction Toolkit 3.5, XR Hands | Already installed; supports controllers and hand tracking |
 | Target | Quest 3 / 3S (Quest 2 as stretch goal), Android, Vulkan, single-pass instanced, 72–90 Hz | |
-| Netcode | Netcode for GameObjects plus Unity Transport, with headless Linux **dedicated servers**, one process per zone | First-party; Multiplayer Center is already in the project |
-| Backend | ASP.NET Core Web API plus PostgreSQL | Same language as the client; handles accounts, characters, inventory, clans, and the market |
-| Auth | Login API issues a JWT; zone servers validate the token on connect | |
+| Netcode | **FishNet 4.7** (Tugboat/UDP) with headless Linux **dedicated realm servers** | Free; distance-based interest management suits one huge world |
+| Backend | ASP.NET Core 9 minimal API plus PostgreSQL (SQLite in dev), in `Server/VinoAge.Backend` | Same language as the client; handles accounts, characters and saves |
+| Auth | **Meta account only**: Platform SDK entitlement check + user proof, verified by the backend with Meta; the backend issues a JWT; the realm checks it via `/internal/join` | No passwords to type in VR; required ownership check for the Store |
 | Voice and chat | Text chat over Netcode first; Vivox voice later | |
 | Hosting | Docker on one VPS (login + DB + 1–2 zones), then scale zones horizontally | |
 
@@ -45,12 +45,25 @@ Client architecture: the client is **server-authoritative**. It sends only input
 | **0.9 Hunting grounds** | Named monster zones in the wild, level rising with distance from town; wandering/aggressive monsters that fight back; player HP, death → respawn at nearest settlement; gatekeepers teleport to hunts | ✅ first pass |
 | **0.8 Places & travel** | Named settlements (villages, hamlets, monasteries, watchtowers, old marani, outposts) and regions; Gatekeeper NPCs teleport between them; "Entering ..." banners; prefab-replaceable vegetation + NPC | ✅ first pass |
 | **0.7 Endless open world** | Runtime-generated infinite world (regions, mountain ranges, rivers, lakes, named settlements with vineyard belts), horizon out to 3 km, live editing, interactive map, day/night | ✅ first pass |
-| 1. Accounts | ASP.NET backend (register/login/JWT), server list, **character select and creation** scene (race, class, appearance) | |
+| **1. Accounts & online foundation** | Meta sign-in + entitlement, backend (accounts, characters, saves), character select/create, FishNet realm server (editor host or dedicated), player avatars with head/hands/nameplate, distance culling, saves through the realm | ✅ first pass |
 | 2. Offline core | Locomotion presets, player stats, melee and spell combat, target lock, mob AI, loot, wrist UI, inventory | |
-| 3. Online | NGO dedicated server, player sync, server-authoritative combat, chat, zone handoff | |
+| 3. Online | **Server-authoritative** monsters, combat, loot, inventory and shops (rules move from client to realm); chat; several realm processes | next |
 | 4. MMO systems | Parties, clans, quests, NPC shops, crafting, enchanting, gear grades | |
 | 5. PvP and endgame | Karma PvP, raid bosses, castle sieges, arena | |
 | 6. Ship | Content, optimization, Meta Horizon Store submission | |
+
+## 4a. Online (Meta login + FishNet + own backend)
+
+**Flow:** Login scene → Meta Platform SDK (initialise, entitlement, user + user proof) → `POST /api/auth/meta` (backend asks Meta's `user_nonce_validate`) → JWT → character list/create → `GET /api/realm` → FishNet connect → `JoinRequest{token, characterId}` → realm calls `POST /internal/join` → character + saved state → client loads the world → `EnterWorld` → realm spawns `Net_Avatar`.
+
+**Parts**
+- `Server/VinoAge.Backend`: accounts (one per Meta user), characters (max 3, unique names), `StateJson` save column, `/internal/*` for the realm (header `X-Server-Key`). See `Server/README.md`.
+- `Runtime/Online`: `OnlineConfig` (Resources/VinoAgeOnline: backend URL, Meta app id, dev login, editor-hosts-realm), `BackendClient`, `MetaPlatform`, `SaveStore`.
+- `Runtime/Online/Net`: `VinoAuthenticator`, `RealmServer` (sessions, one login per account, sanity-checked saves flushed every 20 s and on leave), `RealmClient` (join, world load, save reports, disconnect → back to login), `NetworkAvatar` (pose 15 Hz, teleport snap, nameplate, profession tint).
+- Editor: VinoAge > Online > Settings / Rebuild Network Prefabs / Build Realm Server Scene / Build Realm Server (Linux | Windows local test).
+- Visibility: FishNet `DistanceCondition`, 150 m (`Prefabs/Online/PlayerDistance.asset`).
+
+**Transitional (to fix in phase 3):** the client still runs combat, loot and the bag and reports its save; the realm only sanity-checks it (level can rise by at most 5 per report). Monsters are still local to each player.
 
 ## 4b. Professions (first pass, tune in `ProfessionDatabase.cs` / `LevelTable.cs`)
 | Profession | Lv 1 | Lv 5 | Lv 15 |

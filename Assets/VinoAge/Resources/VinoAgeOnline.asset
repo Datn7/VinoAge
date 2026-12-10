@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: eaa42879ffa5b94498a4466e3ae4ff75, type: 3}
+  m_Name: VinoAgeOnline
+  m_EditorClassIdentifier: Assembly-CSharp::VinoAge.Online.OnlineConfig
+  backendUrl: http://127.0.0.1:5080
+  metaAppId: 
+  devLoginOutsideQuest: 1
+  editorHostsRealm: 1
+  devServerKey: dev-only-server-key-0123
+  worldScene: World_Kakheti
+  saveInterval: 15

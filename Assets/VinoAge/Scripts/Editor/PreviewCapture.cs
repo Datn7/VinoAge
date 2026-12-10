@@ -27,11 +27,13 @@ namespace VinoAge.EditorTools
             {
                 var which = File.ReadAllText(RebuildFile).Trim();
                 File.Delete(RebuildFile);
-                if (which == "play")
+                if (which == "play" || which == "play login")
                 {
                     if (!Application.isPlaying)
                     {
-                        UnityEditor.SceneManagement.EditorSceneManager.OpenScene(WorldTools.ScenePath(WorldTools.GetOrCreateDefault()));
+                        UnityEditor.SceneManagement.EditorSceneManager.OpenScene(which == "play login"
+                            ? LoginSceneBuilder.ScenePath
+                            : WorldTools.ScenePath(WorldTools.GetOrCreateDefault()));
                         EditorApplication.isPlaying = true;
                     }
                     return;
@@ -297,6 +299,44 @@ namespace VinoAge.EditorTools
                             Debug.Log($"[VinoAge] Lair of {g.raidBoss} at {g.name} ({g.LevelLabel})");
                             break;
                         }
+                    return true;
+                }
+                case "click":
+                {
+                    // click a visible UI button by GameObject name, e.g. "click Enter Button"
+                    var name = which.Substring(6);
+                    foreach (var b in Object.FindObjectsByType<UnityEngine.UI.Button>(FindObjectsSortMode.None))
+                        if (b.name == name && b.isActiveAndEnabled)
+                        {
+                            Debug.Log($"[VinoAge] click {name} (interactable {b.interactable})");
+                            b.onClick.Invoke();
+                            return true;
+                        }
+                    Debug.LogWarning("[VinoAge] No active button named " + name);
+                    return true;
+                }
+                case "type":
+                {
+                    // put text into the first active input field, e.g. "type Saperavi"
+                    var f = Object.FindAnyObjectByType<TMPro.TMP_InputField>();
+                    if (f != null) f.text = which.Substring(5);
+                    return true;
+                }
+                case "say":
+                {
+                    // log every visible TMP text on world canvases (what the login window shows)
+                    foreach (var t in Object.FindObjectsByType<TMPro.TextMeshProUGUI>(FindObjectsSortMode.None))
+                        if (t.isActiveAndEnabled && !string.IsNullOrWhiteSpace(t.text) && t.GetComponentInParent<VinoAge.UI.VRKeyboard>() == null)
+                            Debug.Log($"[VinoAge] ui {t.transform.parent.name}/{t.name}: {t.text}");
+                    return true;
+                }
+                case "net":
+                {
+                    var server = VinoAge.Online.Net.RealmServer.Instance;
+                    Debug.Log($"[VinoAge] net: inRealm {VinoAge.Online.Net.RealmClient.InRealm}, online save {VinoAge.Online.SaveStore.IsOnline}, " +
+                              $"server {(server != null && server.IsRunning)}, sessions {(server != null ? server.Sessions.Count : 0)}");
+                    foreach (var a in Object.FindObjectsByType<VinoAge.Online.Net.NetworkAvatar>(FindObjectsSortMode.None))
+                        Debug.Log($"[VinoAge] avatar {a.CharacterName} Lv {a.Level} owner {a.IsOwner} at {a.transform.position}");
                     return true;
                 }
             }

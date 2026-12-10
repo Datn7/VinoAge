@@ -1,3 +1,4 @@
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -109,8 +110,23 @@ var inner = app.MapGroup("/internal").AddEndpointFilter(async (ctx, next) =>
     return key == opt.ServerKey ? await next(ctx) : Results.Unauthorized();
 });
 
-inner.MapGet("/characters/{id:guid}", async (Guid id, Guid account, VinoDb db) =>
+// A player joins the realm: check their session token, and that the character is theirs.
+inner.MapPost("/join", async (JoinRequest req, VinoDb db, Tokens tokens) =>
 {
+    Guid account;
+    try
+    {
+        var principal = new JwtSecurityTokenHandler().ValidateToken(req.token, tokens.Parameters, out _);
+        account = Guid.Parse(principal.FindFirstValue(Tokens.AccountClaim)!);
+    }
+    catch (Exception)
+    {
+        return Results.Json(Fail("Your session expired. Please sign in again."), statusCode: 401);
+    }
+    if (!Guid.TryParse(req.characterId, out var id)) return Results.BadRequest(Fail("Bad character id"));
+
+    var acc = await db.Accounts.FindAsync(account);
+    if (acc == null || acc.Banned) return Results.Json(Fail("This account cannot play"), statusCode: 403);
     var c = await db.Characters.FirstOrDefaultAsync(x => x.Id == id && x.AccountId == account);
     if (c == null) return Results.NotFound(Fail("Character not found on this account"));
     c.LastPlayedUtc = DateTime.UtcNow;
@@ -139,3 +155,4 @@ app.Run();
 record MetaLogin(string metaUserId, string nonce, string? displayName);
 record NewCharacter(string? name, int profession);
 record CharacterSave(int level, long xp, string? stateJson);
+record JoinRequest(string token, string characterId);

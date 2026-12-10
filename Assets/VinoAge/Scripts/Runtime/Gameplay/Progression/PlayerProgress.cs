@@ -223,20 +223,20 @@ namespace VinoAge.Gameplay
 
         void Load()
         {
-            var json = PlayerPrefs.GetString(SaveKey, "");
+            var json = Online.SaveStore.Load(Online.SaveStore.Progress, SaveKey);
+            if (GameSession.HasCharacter) Profession = (ProfessionId)Mathf.Clamp(GameSession.Profession, 0, 2);
             if (string.IsNullOrEmpty(json)) return;
             var d = JsonUtility.FromJson<SaveData>(json);
             Level = Mathf.Clamp(d.level, LevelTable.MinLevel, LevelTable.MaxLevel);
             Xp = d.xp;
-            Profession = (ProfessionId)Mathf.Clamp(d.profession, 0, 2);
+            Profession = (ProfessionId)Mathf.Clamp(GameSession.HasCharacter ? GameSession.Profession : d.profession, 0, 2);
             xpRate = d.xpRate <= 0 ? 1f : d.xpRate;
         }
 
         void Save()
         {
             var d = new SaveData { level = Level, xp = Xp, profession = (int)Profession, xpRate = xpRate };
-            PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(d));
-            PlayerPrefs.Save();
+            Online.SaveStore.Save(Online.SaveStore.Progress, SaveKey, JsonUtility.ToJson(d));
         }
     }
 }

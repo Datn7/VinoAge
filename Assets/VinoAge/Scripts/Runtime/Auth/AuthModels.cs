@@ -1,69 +1,39 @@
-using System;
-using System.Text.RegularExpressions;
-using System.Threading.Tasks;
-
 namespace VinoAge.Auth
 {
-    public enum AuthServiceMode
-    {
-        /// <summary>Offline accounts stored on the device (for development).</summary>
-        Mock,
-        /// <summary>Real backend (VinoAge Login API).</summary>
-        Http
-    }
-
-    [Serializable]
-    public class AuthResult
-    {
-        public bool success;
-        public string error;
-        public string token;
-        public string accountId;
-        public string username;
-
-        public static AuthResult Fail(string message) => new AuthResult { success = false, error = message };
-    }
-
-    public interface IAuthService
-    {
-        Task<AuthResult> LoginAsync(string username, string password);
-        Task<AuthResult> RegisterAsync(string username, string email, string password);
-    }
-
-    /// <summary>Who is logged in. Lives across scene loads.</summary>
+    /// <summary>Who is signed in and which character they play. Lives across scene loads.</summary>
     public static class GameSession
     {
+        /// <summary>Backend session token (from Meta sign-in).</summary>
         public static string Token { get; private set; }
         public static string AccountId { get; private set; }
+        /// <summary>Meta display name of the account.</summary>
         public static string Username { get; private set; }
-        public static bool IsLoggedIn => !string.IsNullOrEmpty(Token);
 
-        public static void Start(AuthResult r)
+        public static string CharacterId { get; private set; }
+        public static string CharacterName { get; private set; }
+        public static int Profession { get; private set; }
+
+        public static bool IsLoggedIn => !string.IsNullOrEmpty(Token);
+        public static bool HasCharacter => !string.IsNullOrEmpty(CharacterId);
+
+        public static void SignIn(string token, string accountId, string username)
         {
-            Token = r.token;
-            AccountId = r.accountId;
-            Username = r.username;
+            Token = token;
+            AccountId = accountId;
+            Username = username;
+            CharacterId = CharacterName = null;
+        }
+
+        public static void SelectCharacter(string id, string name, int profession)
+        {
+            CharacterId = id;
+            CharacterName = name;
+            Profession = profession;
         }
 
         public static void Clear()
         {
-            Token = AccountId = Username = null;
+            Token = AccountId = Username = CharacterId = CharacterName = null;
         }
-    }
-
-    /// <summary>Client-side validation. The server must repeat these checks.</summary>
-    public static class AuthValidation
-    {
-        static readonly Regex UsernameRx = new Regex("^[A-Za-z0-9_]{4,16}$");
-        static readonly Regex EmailRx = new Regex(@"^[^@\s]+@[^@\s]+\.[^@\s]+$");
-
-        public static string Username(string u) =>
-            UsernameRx.IsMatch(u ?? "") ? null : "Username: 4-16 letters, digits or _";
-
-        public static string Password(string p) =>
-            (p ?? "").Length >= 6 ? null : "Password must be at least 6 characters";
-
-        public static string Email(string e) =>
-            EmailRx.IsMatch(e ?? "") ? null : "Enter a valid e-mail address";
     }
 }

@@ -393,8 +393,6 @@ namespace VinoAge.EditorTools
             var buttonSprite = LoadSprite("ui_button");
             var button2Sprite = LoadSprite("ui_button_secondary");
             var inputSprite = LoadSprite("ui_input_field");
-            var toggleBg = LoadSprite("ui_toggle_bg");
-            var toggleCheck = LoadSprite("ui_toggle_check");
             var divider = LoadSprite("ui_divider");
             var crest = LoadSprite("crest_icon");
             var logo = LoadSprite("logo_vinoage");
@@ -408,55 +406,68 @@ namespace VinoAge.EditorTools
             var frame = UIFactory.Image("Frame", c, new Vector2(0, 280), new Vector2(760, 800), panelSprite,
                 sliced: true, raycast: true).transform;
 
-            // ---- login panel
-            var login = UIFactory.Stretch("Login Panel", frame).transform;
-            Title(login, "ENTER THE REALM", divider);
-            UIFactory.Image("Realm Crest", login, new Vector2(-235, 140), new Vector2(56, 56), crest);
-            UIFactory.Text("Realm", login, new Vector2(30, 144), new Vector2(460, 48),
-                "Realm:  <color=#F5CC7A>Kakheti</color>   <color=#8CEB8C>(Online)</color>", 28, UITheme.Text,
-                TextAlignmentOptions.MidlineLeft);
-            Label(login, "Username", 212);
-            var loginUser = UIFactory.InputField("Username Field", login, new Vector2(0, 248), new Vector2(560, 66),
-                inputSprite, "Enter username...", characterLimit: 16);
-            Label(login, "Password", 328);
-            var loginPass = UIFactory.InputField("Password Field", login, new Vector2(0, 364), new Vector2(560, 66),
-                inputSprite, "Enter password...", password: true);
-            var remember = UIFactory.Toggle("Remember Toggle", login, new Vector2(-100, 450), toggleBg, toggleCheck,
-                "Remember me");
-            var loginBtn = UIFactory.Button("Login Button", login, new Vector2(0, 528), new Vector2(560, 84),
-                buttonSprite, "LOG IN", 40);
-            var toRegister = UIFactory.Button("Create Account Button", login, new Vector2(-142, 634),
-                new Vector2(276, 64), button2Sprite, "Create Account", 28);
-            var exit = UIFactory.Button("Exit Button", login, new Vector2(142, 634), new Vector2(276, 64),
+            // ---- sign-in panel (Meta account: nothing to type)
+            var signIn = UIFactory.Stretch("Sign In Panel", frame).transform;
+            Title(signIn, "ENTER THE REALM", divider);
+            UIFactory.Image("Realm Crest", signIn, new Vector2(0, 260), new Vector2(160, 160), crest);
+            UIFactory.Text("Realm", signIn, new Vector2(0, 380), new Vector2(560, 48),
+                "Realm:  <color=#F5CC7A>Kakheti</color>", 30, UITheme.Text);
+            UIFactory.Text("Hint", signIn, new Vector2(0, 440), new Vector2(620, 40),
+                "Signing in with your Meta account", 24, UITheme.GoldDim);
+            var retry = UIFactory.Button("Retry Button", signIn, new Vector2(0, 540), new Vector2(560, 84),
+                buttonSprite, "TRY AGAIN", 38);
+            var exit = UIFactory.Button("Exit Button", signIn, new Vector2(0, 634), new Vector2(276, 64),
                 button2Sprite, "Exit", 28);
 
-            // ---- register panel
-            var register = UIFactory.Stretch("Register Panel", frame).transform;
-            Title(register, "CREATE ACCOUNT", divider);
-            Label(register, "Username (4-16 letters/digits)", 138);
-            var regUser = UIFactory.InputField("Username Field", register, new Vector2(0, 172), new Vector2(560, 60),
-                inputSprite, "Choose a username...", characterLimit: 16);
-            Label(register, "E-mail", 242);
-            var regEmail = UIFactory.InputField("Email Field", register, new Vector2(0, 276), new Vector2(560, 60),
-                inputSprite, "you@example.com", characterLimit: 64);
-            Label(register, "Password (min 6)", 346);
-            var regPass = UIFactory.InputField("Password Field", register, new Vector2(0, 380), new Vector2(560, 60),
-                inputSprite, "Choose a password...", password: true);
-            Label(register, "Confirm password", 450);
-            var regConfirm = UIFactory.InputField("Confirm Field", register, new Vector2(0, 484), new Vector2(560, 60),
-                inputSprite, "Repeat password...", password: true);
-            var regBtn = UIFactory.Button("Register Button", register, new Vector2(0, 566), new Vector2(560, 76),
-                buttonSprite, "REGISTER", 36);
-            var back = UIFactory.Button("Back Button", register, new Vector2(0, 654), new Vector2(276, 58),
+            // ---- characters panel
+            var chars = UIFactory.Stretch("Characters Panel", frame).transform;
+            Title(chars, "CHOOSE YOUR HERO", divider);
+            var account = UIFactory.Text("Account", chars, new Vector2(0, 140), new Vector2(620, 36), "", 24, UITheme.Text);
+            var slots = new Button[3];
+            for (int i = 0; i < 3; i++)
+            {
+                slots[i] = UIFactory.Button($"Slot {i + 1}", chars, new Vector2(0, 212 + i * 92), new Vector2(600, 80),
+                    button2Sprite, "", 32);
+                var label = slots[i].GetComponentInChildren<TextMeshProUGUI>();
+                label.alignment = TextAlignmentOptions.MidlineLeft;
+                label.margin = new Vector4(30, 0, 20, 0);
+            }
+            var enter = UIFactory.Button("Enter Button", chars, new Vector2(0, 528), new Vector2(560, 84),
+                buttonSprite, "ENTER REALM", 40);
+            var delete = UIFactory.Button("Delete Button", chars, new Vector2(-142, 634), new Vector2(276, 64),
+                button2Sprite, "Delete", 28);
+            var charsExit = UIFactory.Button("Exit Button", chars, new Vector2(142, 634), new Vector2(276, 64),
+                button2Sprite, "Exit", 28);
+            chars.gameObject.SetActive(false);
+
+            // ---- create panel
+            var create = UIFactory.Stretch("Create Panel", frame).transform;
+            Title(create, "NEW HERO", divider);
+            Label(create, "Name (3-16 letters or digits)", 138);
+            var nameField = UIFactory.InputField("Name Field", create, new Vector2(-70, 176), new Vector2(420, 64),
+                inputSprite, "Hero name...", characterLimit: 16);
+            var random = UIFactory.Button("Random Name Button", create, new Vector2(215, 176), new Vector2(130, 64),
+                button2Sprite, "Random", 24);
+            Label(create, "Profession", 250);
+            var profs = new Button[3];
+            for (int i = 0; i < 3; i++)
+                profs[i] = UIFactory.Button($"Profession {i}", create, new Vector2(-190 + i * 190, 300),
+                    new Vector2(182, 70), button2Sprite, "", 22);
+            var blurb = UIFactory.Text("Profession Text", create, new Vector2(0, 380), new Vector2(600, 80), "", 24,
+                UITheme.Text);
+            blurb.textWrappingMode = TextWrappingModes.Normal;
+            var createBtn = UIFactory.Button("Create Button", create, new Vector2(0, 528), new Vector2(560, 84),
+                buttonSprite, "CREATE HERO", 38);
+            var back = UIFactory.Button("Back Button", create, new Vector2(0, 634), new Vector2(276, 64),
                 button2Sprite, "Back", 28);
-            register.gameObject.SetActive(false);
+            create.gameObject.SetActive(false);
 
             // ---- shared status + version
             var status = UIFactory.Text("Status", frame, new Vector2(0, 718), new Vector2(700, 46), "", 26, UITheme.Text);
-            UIFactory.Text("Version", frame, new Vector2(250, 766), new Vector2(220, 24), "v0.1 · prototype", 18,
+            UIFactory.Text("Version", frame, new Vector2(250, 766), new Vector2(220, 24), "v0.2 · online alpha", 18,
                 UITheme.GoldDim, TextAlignmentOptions.MidlineRight);
 
-            // ---- keyboard (tilted, below the window)
+            // ---- keyboard (tilted, below the window; only shown while naming a hero)
             var kbCanvas = WorldCanvas("Keyboard Canvas", new Vector3(0, 0.85f, 1.05f), Quaternion.Euler(40f, 0, 0),
                 VRKeyboard.PreferredSize, 0.0008f);
             var keyboard = kbCanvas.gameObject.AddComponent<VRKeyboard>();
@@ -466,31 +477,40 @@ namespace VinoAge.EditorTools
             kso.ApplyModifiedPropertiesWithoutUndo();
             keyboard.Build();
 
+            // ---- network (persists into the world scene)
+            PrefabUtility.InstantiatePrefab(OnlineBuilder.EnsureNetworkManagerPrefab());
+
             // ---- controller
             var controller = new GameObject("Login Controller").AddComponent<LoginController>();
             var so = new SerializedObject(controller);
-            Set(so, "loginPanel", login.gameObject);
-            Set(so, "registerPanel", register.gameObject);
-            Set(so, "loginUsername", loginUser);
-            Set(so, "loginPassword", loginPass);
-            Set(so, "rememberToggle", remember);
-            Set(so, "loginButton", loginBtn);
-            Set(so, "openRegisterButton", toRegister);
+            Set(so, "signInPanel", signIn.gameObject);
+            Set(so, "charactersPanel", chars.gameObject);
+            Set(so, "createPanel", create.gameObject);
+            Set(so, "retryButton", retry);
             Set(so, "exitButton", exit);
-            Set(so, "registerUsername", regUser);
-            Set(so, "registerEmail", regEmail);
-            Set(so, "registerPassword", regPass);
-            Set(so, "registerConfirm", regConfirm);
-            Set(so, "registerButton", regBtn);
+            SetArray(so, "slotButtons", slots);
+            Set(so, "enterButton", enter);
+            Set(so, "deleteButton", delete);
+            Set(so, "charactersExitButton", charsExit);
+            Set(so, "nameField", nameField);
+            Set(so, "randomNameButton", random);
+            SetArray(so, "professionButtons", profs);
+            Set(so, "professionText", blurb);
+            Set(so, "createButton", createBtn);
             Set(so, "backButton", back);
             Set(so, "statusText", status);
+            Set(so, "accountText", account);
             Set(so, "keyboard", keyboard);
-            so.FindProperty("nextScene").stringValue = "TrainingGrounds";
-            var arr = so.FindProperty("worldCanvases");
-            arr.arraySize = 2;
-            arr.GetArrayElementAtIndex(0).objectReferenceValue = canvas;
-            arr.GetArrayElementAtIndex(1).objectReferenceValue = kbCanvas;
+            SetArray(so, "worldCanvases", new Object[] { canvas, kbCanvas });
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        internal static void SetArray(SerializedObject so, string prop, IList<Object> values)
+        {
+            var arr = so.FindProperty(prop);
+            if (arr == null) { Debug.LogError($"[VinoAge] Missing property {prop}"); return; }
+            arr.arraySize = values.Count;
+            for (int i = 0; i < values.Count; i++) arr.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
         }
 
         internal static void Title(Transform parent, string text, Sprite divider)
